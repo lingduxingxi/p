@@ -1045,6 +1045,3 @@ def _async_log_clean(base_dir):
 
 if __name__ == "__main__":
     pass
-    # download_file("https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/goflyway_config.ini", "goflyway_config.ini")
-    # download_file2(f"https://ghfile.geekertao.top/https://raw.githubusercontent.com/PuddinCat/BestClash/refs/heads/main/proxies.yaml", "clash2.yaml")
-    # get_clash1()
