@@ -188,7 +188,7 @@ if __name__ == "__main__":
         "sslocal_all.exe", "sslocal_SS1.exe", "sslocal_SS2.exe",
         "ssrlocal_clash_all.exe", "ssrlocal_clash_SSR1.exe",
         "ssrlocal_clash_SSR2.exe", "tcping.exe", "v2ray1.exe",
-        "v2ray_all.exe", "v2ray2.exe", "v2ray-plugin.exe"
+        "v2ray_all.exe", "v2ray2.exe", "v2ray-plugin.exe","ossutil.exe","ossutil64.exe","clash_all.exe","clash.exe"
     ]
     kill_pid('=》')#终止pid
     print('ok')
