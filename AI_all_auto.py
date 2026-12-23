@@ -338,7 +338,136 @@ def run_all(state_all='所有'):
 def run_all_log(sys_state):
     # 调用，设定超时时间 5 秒
     run_with_timeout(run_all_log_timeout, timeout=5)
+
+
+MAX_LOG_SIZE = 20 * 1024 * 1024   # 20M；若按 20,000,000 字节，改这里即可
+TRIM_LINES = 188                  # 每次超阈值，丢掉第 1~188 行
+
+MAX_LOG_FILES = 188               # 目录内最多保留的文件数
+PRUNE_CHECK_INTERVAL = 30        # 写日志时最多每 30 秒检查一次目录，避免每条 print 都 listdir
+
+
+def prune_old_log_files(dir_path, keep=MAX_LOG_FILES, protected=None):
+    """目录内文件数超过 keep 时，按修改时间从最老开始删，直到回到 keep。
+
+    - 排序依据 os.path.getmtime：最小 = 距当前电脑时间最远，永远先删它，近期文件不动。
+    - protected：绝不能删的文件（如本次正在写的日志）。
+    - 跳过 .trim.tmp / .trim_tmp 裁剪临时文件：它们不计入数量、也不参与删除。
+    - 删不掉的（Windows 下被别的进程占用）直接跳过，不反复重试同一个文件。
+    """
+    protected = {os.path.normcase(os.path.abspath(p)) for p in (protected or ())}
+    try:
+        all_files = []
+        candidates = []
+        for name in os.listdir(dir_path):
+            path = os.path.join(dir_path, name)
+            if not os.path.isfile(path) or name.endswith(('.trim.tmp', '.trim_tmp')):
+                continue
+            key = os.path.normcase(os.path.abspath(path))
+            all_files.append(key)
+            if key in protected:
+                continue
+            try:
+                candidates.append((os.path.getmtime(path), key))
+            except OSError:
+                continue          # 文件被外部删掉/正在写，跳过
+    except OSError:
+        return []
+
+    overflow = len(all_files) - keep
+    if overflow <= 0:
+        return []
+
+    candidates.sort(key=lambda x: x[0])   # 最老排最前
+    removed = []
+    for _, path in candidates[:overflow]:
+        try:
+            os.remove(path)
+            removed.append(path)
+        except OSError:
+            continue              # 被占用，跳过；下次检查再试
+    return removed
+
+
 def run_all_log_timeout():
+    os.makedirs(object_name_output_log, exist_ok=True)
+
+    log_file = (
+        f"{object_name_output_log}/"
+        f"{type_}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_output_log.txt"
+    )
+
+    class Logger:
+        def __init__(self, log_file):
+            self.terminal = sys.stdout
+            self.log_file = log_file
+            self.log = open(log_file, "a", encoding="utf-8")
+            self._skip_trim = False
+            self._last_prune_check = 0.0
+
+        def _trim_head(self):
+            """删除第 1~188 行，保留第 189 行起的全部内容"""
+            self.log.close()
+            tmp = self.log_file + ".trim.tmp"
+            total = 0
+            with open(self.log_file, "r", encoding="utf-8", errors="replace") as src, \
+                 open(tmp, "w", encoding="utf-8") as dst:
+                for i, line in enumerate(src):
+                    total = i + 1
+                    if i >= TRIM_LINES:
+                        dst.write(line)
+            if total <= TRIM_LINES:
+                os.remove(tmp)
+                self._skip_trim = True
+            else:
+                os.replace(tmp, self.log_file)
+            self.log = open(self.log_file, "a", encoding="utf-8")
+
+        def _prune_dir(self):
+            """节流版目录清理：每 PRUNE_CHECK_INTERVAL 秒最多做一次"""
+            now = time.time()
+            if now - self._last_prune_check < PRUNE_CHECK_INTERVAL:
+                return
+            self._last_prune_check = now
+            try:
+                removed = prune_old_log_files(
+                    object_name_output_log, MAX_LOG_FILES, protected={self.log_file}
+                )
+                for p in removed:
+                    print(f"删除最旧日志: {p}")
+            except OSError:
+                pass
+
+        def write(self, message):
+            self.terminal.write(message)
+            self.log.write(message)
+            self.log.flush()
+            try:
+                if not self._skip_trim and os.path.getsize(self.log_file) > MAX_LOG_SIZE:
+                    self._trim_head()
+            except OSError:
+                pass
+            self._prune_dir()
+
+        def flush(self):
+            self.terminal.flush()
+            self.log.flush()
+
+        def close(self):
+            self.log.close()
+
+    logger = Logger(log_file)
+    sys.stdout = logger
+    try:
+        # 启动即清理一次（此时 log_file 已建好，计数准确，且受 protected 保护）
+        logger._last_prune_check = 0.0
+        logger._prune_dir()
+        run_all()
+    finally:
+        sys.stdout = logger.terminal
+        logger.close()
+
+def run_all_log_timeout_old():
     # 确保目录存在
     os.makedirs(object_name_output_log, exist_ok=True)
 
