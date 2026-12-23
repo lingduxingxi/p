@@ -376,6 +376,43 @@ class LogManager:
                 self.file_handle = None
 
 
+def _terminate_process_tree(process):
+    """终止子进程及其派生的所有孙进程，避免孤儿核心占用端口和 stdout 管道。"""
+    if process is None:
+        return
+    try:
+        import psutil
+        parent = psutil.Process(process.pid)
+        children = parent.children(recursive=True)
+        for child in children:
+            try:
+                child.terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        if children:
+            psutil.wait_procs(children, timeout=3)
+            for child in children:
+                if child.is_running():
+                    try:
+                        child.kill()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+    except Exception:
+        pass
+    if process.poll() is None:
+        try:
+            process.terminate()
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+                process.wait(timeout=2)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+
 def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, pid, exe_name_path,
             err_node_number, show_notification_state=True):
     global connection_success_printed, connection_success_printed2, network_err, all_net_err
@@ -398,6 +435,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
     # 创建事件对象用于线程同步
     network_checker_exited = Event()
     output_reader_exited = Event()
+    shutdown_event = Event()  # 统一停止信号，可中断网络检测中的等待
     # 新增：网络失败事件，当网络检测彻底失败时设置
     network_failed_event = Event()
 
@@ -407,7 +445,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
 
         process = subprocess.Popen(
             cmd,
-            shell=True,
+            shell=False,  # 直接启动核心，避免 cmd.exe 外壳留下孤儿进程占着端口和 stdout 管道
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             bufsize=1,  # 行缓冲
@@ -487,7 +525,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                     else:
                         sleep_interval = 8
                         attempt_count = 18
-                time.sleep(8)
+                if shutdown_event.wait(8):
+                    return
 
                 while (getattr(threading.current_thread(), "do_run", True) and
                        not state_container['exit_immediately'] and
@@ -506,12 +545,15 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                             success = False
                             port8100_state = ''
                             for attempt in range(attempt_count):
+                                if shutdown_event.is_set():
+                                    break
                                 # with open(fr'{folder_path}\{type_}=》{pid}.txt', 'w+', encoding='utf-8') as f:
                                 #     f.write(f'{type_}=>{pid}')
                                 try:
-                                    time.sleep(8)
-                                    # resp = requests.get(test_url, proxies=proxies, timeout=8)
-                                    resp = requests.get(test_url, proxies=proxies, timeout=(10, 15), verify=False,
+                                    if shutdown_event.wait(8):
+                                        return
+                                    # 请求超时有上限，避免网络线程长期卡在 requests.get()
+                                    resp = requests.get(test_url, proxies=proxies, timeout=(3, 5), verify=False,
                                                         headers={'User-Agent': 'Mozilla/5.0'})
                                     if resp.status_code == 200:
                                         with global_lock:
@@ -574,7 +616,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                                         f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}||{local_port}端口（{exe_name}）【{type_}】网络检测尝试第{attempt + 1}次失败: {str(err)}")
                                     log_manager.write(
                                         f"{local_port}端口（{exe_name}）第{attempt + 1}次失败: {str(err)}\n")
-                                    time.sleep(sleep_interval)
+                                    if shutdown_event.wait(sleep_interval):
+                                        break
                                     if 'GoflywayTools' in str(type_) and '8100' in str(local_port) and attempt >= 2:
                                         with open(port8100_success, 'w') as f:
                                             f.write("")
@@ -640,7 +683,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                             network_checker_exited.is_set()):
                         break
 
-                    time.sleep(sleep_interval)
+                    if shutdown_event.wait(sleep_interval):
+                        break
 
             except Exception as e:
                 log_manager.write(f"网络检测线程异常: {str(e)}\n")
@@ -900,14 +944,20 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
             state_container['stop'] = True
             state_container['exit_immediately'] = True
 
-        # 设置事件标志
+        # 发出统一停止信号，并唤醒网络检测线程
+        shutdown_event.set()
         network_checker_exited.set()
         output_reader_exited.set()
+
+        # 先终止整个子进程树，关闭 stdout 管道写端，解除 output_reader 中阻塞的 stdout.readline()
+        if process:
+            log_manager.write(f"清理阶段先终止子进程树 {process.pid}，解除输出管道阻塞...\n")
+            _terminate_process_tree(process)
 
         # 停止网络检测线程
         if checker_thread and checker_thread.is_alive():
             checker_thread.do_run = False
-            checker_thread.join(timeout=2)
+            checker_thread.join(timeout=7)
             if checker_thread.is_alive():
                 log_manager.write(f"警告: 网络检测线程未能在2秒内正常退出\n")
                 # 强制打印线程堆栈
@@ -919,7 +969,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
 
         # 停止输出读取线程
         if reader_thread and reader_thread.is_alive():
-            reader_thread.join(timeout=2)
+            reader_thread.join(timeout=3)
             if reader_thread.is_alive():
                 log_manager.write(f"警告: 输出读取线程未能在2秒内正常退出\n")
                 # 强制打印线程堆栈
@@ -935,18 +985,10 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                 line = output_queue.popleft()
                 output_handler(line)
 
-        # 终止子进程
-        if process and process.poll() is None:
-            try:
-                log_manager.write(f"尝试优雅终止子进程 {process.pid}...\n")
-                process.terminate()
-                process.wait(timeout=3)  # 等待3秒让进程优雅退出
-                if process.poll() is None:
-                    log_manager.write(f"警告: 子进程 {process.pid} 未能在3秒内优雅退出，尝试强制终止...\n")
-                    process.kill()
-                    process.wait(timeout=2)
-            except Exception as e:
-                log_manager.write(f"错误: 终止子进程时发生异常: {str(e)}\n")
+        # 终止子进程树（兜底）
+        if process:
+            log_manager.write(f"尝试优雅终止子进程树 {process.pid}...\n")
+            _terminate_process_tree(process)
 
         # 最终状态判定
         if state_container['code'] is not None:
@@ -999,25 +1041,20 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
         # 在 run_exe 函数的 finally 块中
         log_manager.write("=== 开始清理资源 ===\n")
 
-        # 1. 终止子进程
-        log_manager.write("清理步骤: 终止子进程...\n")
-        if process and process.poll() is None:
-            try:
-                process.terminate()
-                process.wait(timeout=3)
-                if process.poll() is None:
-                    log_manager.write("子进程未优雅退出，尝试强制终止...\n")
-                    process.kill()
-                    process.wait(timeout=2)
-            except Exception as e:
-                log_manager.write(f"终止子进程异常: {e}\n")
-        log_manager.write("清理步骤: 子进程终止完成\n")
+        # 1. 终止整个子进程树（先关闭管道写端，让 output_reader 的 readline() 自然返回）
+        log_manager.write("清理步骤: 终止子进程树...\n")
+        if process:
+            _terminate_process_tree(process)
+        log_manager.write("清理步骤: 子进程树终止完成\n")
+        # 注意：不能在 output_reader 线程仍阻塞于 stdout.readline() 时调用
+        # process.stdout.close()，会与 reader 争抢 BufferedReader 内部锁导致主线程永久死锁。
+        # 统一放到第 3 步确认 reader_thread 已退出之后再关闭。
 
         # 2. 停止网络检测线程
         log_manager.write("清理步骤: 停止网络检测线程...\n")
         if checker_thread and checker_thread.is_alive():
             checker_thread.do_run = False
-            checker_thread.join(timeout=2)
+            checker_thread.join(timeout=7)
             if checker_thread.is_alive():
                 log_manager.write(f"警告: 网络检测线程({checker_thread.ident})未退出，打印堆栈:\n")
                 # 捕获堆栈并写入日志
@@ -1034,7 +1071,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
         # 3. 停止输出读取线程
         log_manager.write("清理步骤: 停止输出读取线程...\n")
         if reader_thread and reader_thread.is_alive():
-            reader_thread.join(timeout=2)
+            reader_thread.join(timeout=3)
             if reader_thread.is_alive():
                 log_manager.write(f"警告: 输出读取线程({reader_thread.ident})未退出，打印堆栈:\n")
                 for tid, frame in sys._current_frames().items():
@@ -1047,9 +1084,18 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
         else:
             log_manager.write("输出读取线程已不存在\n")
 
+        # 仅在输出读取线程已退出（不再持有 BufferedReader 锁）时关闭 stdout 管道
+        if process and process.stdout and (reader_thread is None or not reader_thread.is_alive()):
+            try:
+                process.stdout.close()
+                log_manager.write("子进程 stdout 管道已关闭\n")
+            except Exception as pipe_err:
+                log_manager.write(f"关闭 stdout 管道异常: {pipe_err}\n")
+
         log_manager.write("=== 清理完成 ===\n")
         try:
             # 确保所有线程和进程都已停止
+            shutdown_event.set()
             network_checker_exited.set()
             output_reader_exited.set()
 
@@ -1060,18 +1106,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
             if reader_thread and reader_thread.is_alive():
                 reader_thread.join(timeout=1)
 
-            if process and process.poll() is None:
-                try:
-                    process.terminate()
-                    process.wait(timeout=2)
-                except:
-                    pass
-                finally:
-                    if process.poll() is None:
-                        try:
-                            process.kill()
-                        except:
-                            pass
+            if process:
+                _terminate_process_tree(process)
 
             # 记录最终状态
             if log_manager:
