@@ -21,9 +21,9 @@ from run_port_exe import run_exe
 
 # url1 = "https://dgithub.xyz/Alvin9999/new-pac/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 # url1 = "https://bgithub.xyz/Alvin9999-newpac/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url1 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url2 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url3 = "https://gitlab.com/zhifan999/fq/-/wikis/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url1 = "https://alvin9999.com/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url3 = "https://github.com/Alvin9999-max/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 
 goflyway_exe = 'goflyway.exe'
 pid = os.getpid()  # 当前进程的PID
@@ -334,7 +334,7 @@ def get_config_information(local_port):
     link_url2_successful = ''
     link_url3_successful = ''
     n = 0
-    headers = {"accept": "text/fragment+html", "accept-encoding": "gzip, deflate, br", "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6", "cache-control": "no-cache",
+    headers = {"accept": "text/fragment+html", "accept-encoding": "gzip, deflate", "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6", "cache-control": "no-cache",
                "cookie": "_octo=GH1.1.1758989851.1648175506; logged_in=no; _device_id=b40a09d7ac237ca5865586e568e48c37; _gh_sess=PEtZgdLYYIZ%2FLPlo9ttBoDAonIJ%2B1rR3OdNKLczOAEFCTmiVXUm7dwJl6PtLuDGNWGD572PnqCw%2BN7mr3IMKNh79dnMVnjRoW6%2BBXEJHAHLNT4d7bAJ6TixdZqzi7DPIEQvZbkTd8NcXQ4zwWt62IcXBzPIoZjQvF4lwkRaTR5bL3khjZsiJWWMAqo5yg93b%2BPvWUvbpk2G1u8HcBATJoG8J2yQChArcPy42g6RZjWcz6y6fxnE%2Fo7LqOnhRPcibtRMdzbqjPF%2BozCglBof3cg%3D%3D--jrVlTPQrlvBbGQNx--76eLAMtsJL8KZIqufSYcuQ%3D%3D; tz=Asia%2FShanghai",
                "pragma": "no-cache", "referer": "https://github.com/Alvin9999/new-pac/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",
                "sec-ch-ua": "\" Not A;Brand\";v=\"99\", \"Chromium\";v=\"101\", \"Microsoft Edge\";v=\"101\"", "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": "\"Windows\"", "sec-fetch-dest": "empty",
@@ -816,28 +816,3 @@ if __name__ == "__main__":
     main_proxy_log()
 
     # get_config_information(8100)
-
-    # https: // clients2.googleusercontent.com / crx / blobs / AeKPYwwmtjxLc9ayiudBGaO7wwLA0teTicFrr4lLhigZF2YxOhAPfxZOwXcXZiw17ewS7OlB_61T0C18lD8cpEPLDv - wX65jGqAv7jCr2qqgKDuSY0yiAMZSmuVzE905olhxi8jWwx5p3bNITL96Ng / PADEKGCEMLOKBADOHGKIFIJOMCLGJGIF_2_5_21_0.crx
-
-    # import ctypes, sys
-    # def is_admin():
-    #     try:
-    #         return ctypes.windll.shell32.IsUserAnAdmin()
-    #     except:
-    #         return False
-    # if is_admin():
-    #     GoflywayTools()
-    #     # 主程序写在这里
-    # else:
-    #     # 以管理员权限重新运行程序
-    #     ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, __file__, None, 1)
-    # kill_GoflywayTools_exe()
-    # os.system("taskkill /F /IM goflyway_all.exe")
-    # time.sleep(88)
-    # GoflywayTools()
-
-    # GoflywayTools_log()
-    # os.system("taskkill /F /IM goflyway.exe")
-    # os.system(r'D:\客户端集合代理\GoflywayTools.vbs')
-    # print('**'*19)
-    # print('若更新失败，可联系我')
