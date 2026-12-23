@@ -56,6 +56,23 @@ all_net_err = ''
 import chardet
 
 
+
+# ===================== 日志体积控制参数 =====================
+# 关键认知：文件以 'a' 追加写时，单次 write/flush 的耗时与文件已有大小基本无关，
+# 操作系统直接定位到文件末尾写入，是 O(1)。真正会拖慢的是「删除开头几行」这个动作本身：
+# txt 是连续字节流，删掉头部必须把后面所有内容整体读出来再重写一遍（O(n)），
+# 文件越大这次重写越久，且要独占日志锁，会短暂卡住所有正在写日志的线程。
+# 所以策略是：设「高水位」，超过后一次性裁到「低水位」，而不是每次只删 18 行——
+# 8MB 的日志可能有近 10 万行，只删 18 行几乎等于没删，下一轮又触发重写，反而更慢。
+LOG_MAX_BYTES       = 8 * 1024 * 1024   # 临界点：8MB，达到即触发裁剪
+LOG_TARGET_BYTES    = 5 * 1024 * 1024   # 低水位：裁回 5MB 左右，留足余量避免频繁重写
+LOG_TRIM_HEAD_LINES = 18                 # 至少从最前面删掉的行数
+LOG_GUARD_INTERVAL  = 3.0                # 守护线程兜底轮询间隔（秒）
+# 调参建议：机械硬盘 / 网络盘把 MAX 降到 4MB；SSD 可放宽到 16MB；
+# 超过 32MB 再做整文件重写会明显卡顿，不建议。
+# ============================================================
+
+
 def write_with_limit(file_path, content, max_lines=28):
     """写入内容到文件，并在超过最大行数时删除第一行"""
     # 确保目录存在
@@ -129,9 +146,28 @@ def ask_yes_no_question(question):
     return result == win32con.IDYES
 
 class LogManager:
-    def __init__(self, base_dir, log_type):
+    """按小时分文件的日志管理器，内置体积守护线程。
+
+    - 多线程写入：所有写操作走 self.lock，缓冲批量 flush。
+    - 体积守护：独立 daemon 线程周期性用 os.path.getsize 检查当前文件（真实大小），
+      write() 侧另外用累计字节数即时唤醒，两条路径共同触发裁剪，属于多线程协作检查。
+    - 裁剪动作在 self.lock 内完成：先 flush、关句柄 -> 二进制按行丢弃头部 ->
+      原子替换写回尾部 -> 重新以 'a' 打开。用二进制是为了绕开编码问题：
+      日志是 utf-8 写的，旧版用 gbk 读会直接抛 UnicodeDecodeError。
+    """
+
+    def __init__(self, base_dir, log_type,
+                 max_bytes=LOG_MAX_BYTES,
+                 target_bytes=LOG_TARGET_BYTES,
+                 head_lines=LOG_TRIM_HEAD_LINES,
+                 guard_interval=LOG_GUARD_INTERVAL):
         self.base_dir = base_dir
         self.log_type = log_type
+        self.max_bytes = max(4096, int(max_bytes))
+        self.target_bytes = min(int(target_bytes), self.max_bytes - 1)
+        self.head_lines = max(1, int(head_lines))
+        self.guard_interval = max(0.1, float(guard_interval))
+
         self.current_hour = None
         self.current_file = None
         self.file_handle = None
@@ -139,7 +175,22 @@ class LogManager:
         self.flush_interval = 1
         self.last_flush_time = time.time()
         self.lock = threading.Lock()  # 线程锁保护日志操作
-        self._open_log_file()
+
+        # ---- 体积守护 ----
+        self._approx_bytes = 0        # write 侧的轻量累计，避免每条日志都做 stat
+        self._trim_event = Event()    # 达到高水位时由 write 置位，唤醒守护线程
+        self._stop_event = Event()    # close() 时置位
+        self._guard_thread = None
+
+        with self.lock:
+            self._open_log_file()
+
+        self._guard_thread = threading.Thread(
+            target=self._size_guard,
+            name="LogSizeGuard-%s" % log_type,
+            daemon=True
+        )
+        self._guard_thread.start()
 
     def _get_log_filename(self):
         now = datetime.datetime.now()
@@ -160,38 +211,44 @@ class LogManager:
                 self.current_file = self._get_log_filename()
                 os.makedirs(os.path.dirname(self.current_file), exist_ok=True)
                 self.file_handle = open(self.current_file, 'a', encoding='utf-8')
+                # 跨小时换文件后重置累计值，避免用旧文件的体积误触发裁剪
+                try:
+                    self._approx_bytes = os.path.getsize(self.current_file)
+                except OSError:
+                    self._approx_bytes = 0
             except Exception as e:
                 print(f"日志文件打开失败: {str(e)}")
                 self.file_handle = None
-    def write(self, message):
-        now = datetime.datetime.now()
-        current_hour = now.strftime('%Y%m%d_%H')
-        # print(f"线程{threading.current_thread().name}尝试获取日志锁")
-        # acquired = self.lock.acquire(timeout=5)  # 5秒超时
-        # if not acquired:
-        #     print(f"日志写入超时: {message[:50]}...")
-        #     return
 
+    def write(self, message):
+        """多线程安全写入。关键信息实时落盘，普通信息按 flush_interval 批量落盘。"""
+        line = message + "\n"   # 与原有行为保持一致
+        try:
+            nbytes = len(line.encode('utf-8', errors='replace'))
+        except Exception:
+            nbytes = len(line)
+        need_wakeup = False
         try:
             with self.lock:
-                # print(f"线程{threading.current_thread().name}获取到日志锁")
                 if not self.file_handle:
                     self._open_log_file()
                 if self.file_handle:
-                    self.log_buffer.append(message + "\n")  # 确保每行都有换行符
+                    self.log_buffer.append(line)
+                    self._approx_bytes += nbytes
                     # 关键信息实时写入，普通信息批量写入
                     if any(keyword in message for keyword in ['错误', '失败', '拒绝', '成功']):
                         self._safe_flush()
                     elif time.time() - self.last_flush_time >= self.flush_interval:
                         self._safe_flush()
+                    need_wakeup = self._approx_bytes >= self.max_bytes
         except Exception as e:
             print(f"日志写入异常: {str(e)}")
-            # 确保锁被释放
-            # if self.lock.locked():
-            #     self.lock.release()
-        # print(f"{current_hour}||线程{threading.current_thread().name}释放日志锁")
+        # 在锁外唤醒，避免守护线程与写线程互相等锁
+        if need_wakeup:
+            self._trim_event.set()
 
     def _safe_flush(self):
+        # 调用者必须已持有 self.lock
         try:
             if self.log_buffer and self.file_handle:
                 self.file_handle.writelines(self.log_buffer)
@@ -203,13 +260,120 @@ class LogManager:
             self.file_handle = None
             self._open_log_file()
 
+    def _size_guard(self):
+        """守护线程：周期性用真实文件大小兜底检查，也响应 write() 的即时唤醒。"""
+        while not self._stop_event.is_set():
+            self._trim_event.wait(self.guard_interval)
+            if self._stop_event.is_set():
+                break
+            try:
+                with self.lock:
+                    if not self.current_file:
+                        self._trim_event.clear()
+                        continue
+                    try:
+                        real_size = os.path.getsize(self.current_file)
+                    except OSError:
+                        self._trim_event.clear()
+                        continue
+                    # 真实大小 + 还在缓冲里没落盘的字节，校准累计值
+                    self._approx_bytes = real_size + sum(
+                        len(x.encode('utf-8', errors='replace')) for x in self.log_buffer
+                    )
+                    if real_size > self.max_bytes:
+                        self._trim_locked()
+                    self._trim_event.clear()
+            except Exception as e:
+                print(f"日志体积守护异常: {str(e)}")
+                self._trim_event.clear()
+
+    def _trim_locked(self):
+        """调用者必须已持有 self.lock。删除头部行，把文件压回低水位。"""
+        path = self.current_file
+        if not path or not os.path.exists(path):
+            return
+        # 1. 先把缓冲全部落盘，绝不丢日志
+        self._safe_flush()
+        # 2. 关闭追加句柄，准备整文件重写
+        if self.file_handle:
+            try:
+                self.file_handle.close()
+            except Exception:
+                pass
+            self.file_handle = None
+
+        dropped = 0
+        tmp = path + '.trim_tmp'
+        try:
+            with open(path, 'rb') as f:
+                data = f.read()
+            if len(data) <= self.max_bytes:   # 双重检查，防止竞态下白裁一次
+                return
+            lines = data.splitlines(keepends=True)
+            if len(lines) > 1:
+                kept_bytes = len(data)
+                idx = 0
+                # 至少删 head_lines 行；并且一直删到剩余体积 <= 低水位；始终保留最后一行
+                while idx < len(lines) - 1:
+                    if dropped >= self.head_lines and kept_bytes <= self.target_bytes:
+                        break
+                    kept_bytes -= len(lines[idx])
+                    idx += 1
+                    dropped += 1
+                tail = b''.join(lines[idx:])
+            else:
+                # 极端情况：整个文件只有一行超长，按字节保留尾部并对齐到下一个换行
+                tail = data[-self.target_bytes:]
+                nl = tail.find(b'\n')
+                if nl != -1:
+                    tail = tail[nl + 1:]
+                dropped = 1
+
+            mark = (
+                f"[{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] "
+                f"[日志裁剪] 达到 {self.max_bytes} 字节临界点，已删除头部 {dropped} 行，"
+                f"当前保留 {len(tail)} 字节\n"
+            ).encode('utf-8')
+
+            # 3. 先写临时文件再原子替换，避免重写中途崩溃留下半截日志
+            with open(tmp, 'wb') as f:
+                f.write(mark + tail)
+            os.replace(tmp, path)
+            self._approx_bytes = len(mark) + len(tail)
+        except Exception as e:
+            print(f"日志裁剪失败（不影响继续写入）: {str(e)}")
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
+            try:
+                self._approx_bytes = os.path.getsize(path)
+            except OSError:
+                pass
+        finally:
+            # 4. 无论成败都恢复追加句柄，保证后续 write 不中断
+            try:
+                self.file_handle = open(path, 'a', encoding='utf-8')
+            except Exception as e:
+                print(f"日志裁剪后重新打开失败: {str(e)}")
+                self.file_handle = None
+
     def close(self):
+        # 先通知守护线程退出，并在锁外 join，避免与守护线程争锁造成死锁
+        self._stop_event.set()
+        self._trim_event.set()
+        t = self._guard_thread
+        if t and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=2)
         with self.lock:
             self._safe_flush()
             if self.file_handle:
-                self.file_handle.close()
+                try:
+                    self.file_handle.close()
+                except Exception:
+                    pass
                 self.file_handle = None
-
 
 
 def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, pid, exe_name_path,
@@ -643,7 +807,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                 print(debug_msg)
                 log_manager.write(debug_msg + "\n")
 
-            # 异步日志清理
+            # 目录级兜底清理（独立线程）：只管文件数量，单文件体积由 LogManager 守护线程管
             if time.time() - last_check > 30:
                 threading.Thread(target=lambda: _async_log_clean(object_name_output_log), daemon=True).start()
                 last_check = time.time()
@@ -938,109 +1102,69 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                 connection_success_printed2 = False
 
 
-def remove_first_18_lines(file_path):
+def remove_first_18_lines(file_path, head_lines=LOG_TRIM_HEAD_LINES):
+    """兼容保留：二进制安全地删除文件最前面 head_lines 行。
+
+    旧版这里用 gbk 去读 utf-8 日志，会直接抛 UnicodeDecodeError（还被 except 吞掉），
+    而且函数名写 18、实际删 18888 行。新流程已改由 LogManager._trim_locked 统一按
+    字节水位裁剪，主流程不再调用本函数，仅保留给外部旧代码兼容使用。
+    """
+    tmp = file_path + '.trim_tmp'
     try:
-        # 使用GBK编码读取文件
-        with open(file_path, 'r', encoding='gbk') as file:
-            lines = file.readlines()
-
-        # 检查文件是否有足够的行数
-        if len(lines) <= 18888:
-            print(f"文件行数不足18888行，共有{len(lines)}行。")
+        with open(file_path, 'rb') as f:
+            lines = f.readlines()
+        if len(lines) <= head_lines:
+            print(f"文件仅 {len(lines)} 行，不足 {head_lines} 行，未处理。")
             return False
-
-        # 删除前18888行  相当于2M
-        remaining_lines = lines[18888:]
-
-        # 写回文件
-        with open(file_path, 'w', encoding='gbk') as file:
-            file.writelines(remaining_lines)
-
-        print(f"已成功删除{file_path}的前18888行内容。")
+        with open(tmp, 'wb') as f:
+            f.writelines(lines[head_lines:])
+        os.replace(tmp, file_path)
+        print(f"已删除 {file_path} 的前 {head_lines} 行。")
         return True
-
     except FileNotFoundError:
         print(f"错误：未找到文件 {file_path}")
         return False
     except Exception as e:
         print(f"错误：处理文件时发生异常: {e}")
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
         return False
 
 
-# 日志清理函数
 def _async_log_clean(base_dir):
+    """目录级兜底（由主循环每 30 秒在独立线程调用）。
+
+    只按「文件数量」保留最近的日志文件，不再重写正在写入的活跃文件内容。
+    旧版逻辑有三个坑，已全部移除：
+      1) 用 gbk 读 utf-8 日志 -> 抛异常后被 except 吞掉，清理从未真正生效；
+      2) logs.pop(0) 连续弹了两次，删的是错的文件甚至 IndexError；
+      3) 外层 except: pass 把一切错误静默吞掉，出问题完全看不到。
+    单个 txt 的体积由 LogManager 的守护线程按字节水位控制，两套机制不再互相打架。
+    """
     try:
-        # 指定文件夹路径
-        folder_path = base_dir
-
-        def get_folder_size(folder):
-            """获取文件夹的总大小（字节）"""
-            total_size = 0
-            for root, dirs, files in os.walk(folder):
-                for file in files:
-                    file_path = os.path.join(root, file)
-                    try:
-                        total_size += os.path.getsize(file_path)
-                    except OSError:
-                        print(f"无法获取文件 {file_path} 的大小")
-            return total_size
-
-        def clear_large_files(folder):
-            """按修改时间倒序清空超过20MB的.log和.txt文件内容，跳过最新的前2个文件"""
-            # 收集所有符合条件的文件及其修改时间
-            log_txt_files = []
-
-            for root, dirs, files in os.walk(folder):
-                for file in files:
-                    if file.endswith(('.log', '.txt')):
-                        file_path = os.path.join(root, file)
-                        try:
-                            # 获取文件修改时间和大小
-                            mtime = os.path.getmtime(file_path)
-                            file_size = os.path.getsize(file_path)
-                            log_txt_files.append((file_path, mtime, file_size))
-                        except OSError as e:
-                            print(f"无法处理文件 {file_path}: {e}")
-
-            # 按修改时间倒序排序（从新到旧）
-            log_txt_files.sort(key=lambda x: x[1], reverse=True)
-
-            # 跳过最新的前2个文件
-            files_to_process = log_txt_files[2:]
-
-            print(f"找到 {len(log_txt_files)} 个符合条件的文件，跳过最新的2个，处理剩余的 {len(files_to_process)} 个文件")
-
-            # 处理筛选后的文件
-            for file_path, mtime, file_size in files_to_process:
-                try:
-                    # 再次检查文件大小（避免在排序期间文件被修改）
-                    current_size = os.path.getsize(file_path)
-                    if current_size > 18 * 1024 * 1024:  # 20MB
-                        remove_first_18_lines(file_path)
-                        print(f"已清空文件: {file_path} (修改时间: {time.ctime(mtime)})")
-                except OSError as e:
-                    print(f"无法处理文件 {file_path}: {e}")
-
-        # 计算文件夹总大小
-        folder_size = get_folder_size(folder_path)
-        # print(f"文件夹总大小: {folder_size / (1024 * 1024):.2f} MB")
-
-        # 如果总大小超过2GB，清空超过20MB的文件（按修改时间倒序，跳过最新的2个）
-        if folder_size > 188 * 1024 * 1024:  # 200MB
-            print("总大小超过2GB，开始按修改时间倒序清空超过20MB的文件（跳过最新的2个）...")
-            clear_large_files(folder_path)
-        else:
-            pass
-
-        logs = sorted(os.listdir(base_dir), key=lambda x: os.path.getmtime(os.path.join(base_dir, x)))
-        while len(logs) > 18:
-            cmd_on_color.printRed(f"删除{os.path.join(base_dir, logs.pop(0))}")
+        keep_files = 18
+        candidates = []
+        for name in os.listdir(base_dir):
+            p = os.path.join(base_dir, name)
+            if not os.path.isfile(p) or not name.endswith(('.log', '.txt')):
+                continue
             try:
-                os.remove(os.path.join(base_dir, logs.pop(0)))
-            except:
-                pass
+                candidates.append((os.path.getmtime(p), p))
+            except OSError:
+                continue
+        # 按修改时间从新到旧，只保留最新的 keep_files 个
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        for _, p in candidates[keep_files:]:
+            try:
+                os.remove(p)
+                cmd_on_color.printRed(f"删除旧日志: {p}")
+            except OSError as e:
+                print(f"删除旧日志失败 {p}: {e}")
     except Exception as e:
-        pass
+        print(f"日志目录清理异常: {e}")
 
 
 if __name__ == "__main__":
