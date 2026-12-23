@@ -4,6 +4,7 @@
 import binascii
 import re
 import subprocess
+import socket
 import threading
 import urllib.parse
 from DrissionPage import ChromiumPage, ChromiumOptions
@@ -41,8 +42,8 @@ logging.captureWarnings(True)  # 强制取消证书验证警告
 
 url3 = "https://s3.dualstack.us-west-2.amazonaws.com/zhifan2/ss.html"
 # url2 = "https://tr3.freeair888.club/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"
-url1 = "https://gitlab.com/zhifan999/fq/-/wikis/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  #github.com的镜像
-url2 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url1 = "https://alvin9999.com/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"  #github.com的镜像
+url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 
 # url1 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 # url2 = "https://gitlab.com/zhifan999/fq/-/wikis/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
@@ -84,7 +85,7 @@ except Exception as e:
     print(f"创建文件夹失败: {e}")
 with open(fr'{folder_path}\{type_}=》{pid}.txt', 'w+', encoding='utf-8') as f:
     f.write(f'{type_}=>{pid}')
-    f.close()
+    # f.close()
 
 import sys
 
@@ -147,8 +148,85 @@ def download_file_state(file_path, url, proxy_port):
         time.sleep(2)
     return err
 
+def _port_debug_log(message):
+    print(f"[PORT-DEBUG {datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]}] {message}")
 
-def kill_exe(exe_name = exe_name):
+
+def _get_port_owners(local_port):
+    owners = []
+    try:
+        for conn in psutil.net_connections(kind="tcp"):
+            if conn.laddr and conn.laddr.port == int(local_port) and conn.status == psutil.CONN_LISTEN:
+                item = {"pid": conn.pid, "local": str(conn.laddr), "status": conn.status}
+                if conn.pid:
+                    try:
+                        p = psutil.Process(conn.pid)
+                        item.update(name=p.name(), exe=p.exe(), cmdline=p.cmdline())
+                    except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
+                        item["process_info_error"] = str(e)
+                owners.append(item)
+    except Exception as e:
+        _port_debug_log(f"端口进程查询失败: {e!r}")
+    return owners
+
+
+def _log_port_state(local_port, stage):
+    owners = _get_port_owners(local_port)
+    _port_debug_log(f"{stage}: port={local_port}, owners={owners}")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("127.0.0.1", int(local_port)))
+        _port_debug_log(f"{stage}: bind_test=成功")
+    except OSError as e:
+        _port_debug_log(f"{stage}: bind_test=失败, winerror={getattr(e, 'winerror', None)}, errno={e.errno}, error={e}")
+    finally:
+        sock.close()
+
+
+def _sanitize_clash_ports(config_path, local_port):
+    # 本程序只使用 SOCKS5 入口，删除与 socks-port 重复的 mixed-port。
+    with open(config_path, "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    mixed = cfg.get("mixed-port")
+    _port_debug_log(f"配置检查: path={os.path.abspath(config_path)}, mixed-port={mixed!r}, socks-port={cfg.get('socks-port')!r}, target={local_port}")
+    cfg["socks-port"] = int(local_port)
+    if mixed is not None and int(mixed) == int(local_port):
+        cfg.pop("mixed-port", None)
+        _port_debug_log(f"已修复同端口冲突：移除 mixed-port={mixed}，保留 socks-port={local_port}")
+    with open(config_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+    _port_debug_log(f"配置修复后: mixed-port={cfg.get('mixed-port')!r}, socks-port={cfg.get('socks-port')!r}")
+    return cfg
+
+
+def kill_exe(exe_name=exe_name, local_port=None):
+    _port_debug_log(f"kill_exe 开始: exe={exe_name}, port={local_port}, caller_pid={os.getpid()}")
+    targets = []
+    for p in psutil.process_iter(['pid', 'name', 'exe', 'cmdline']):
+        try:
+            if (p.info.get('name') or '').lower() == exe_name.lower():
+                _port_debug_log(f"终止目标进程: pid={p.pid}, info={p.info}")
+                p.kill()
+                targets.append(p)
+        except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
+            _port_debug_log(f"终止进程跳过: {e}")
+    if targets:
+        gone, alive = psutil.wait_procs(targets, timeout=5)
+        _port_debug_log(f"进程终止结果: gone={[p.pid for p in gone]}, alive={[p.pid for p in alive]}")
+    else:
+        _port_debug_log(f"未找到进程名完全匹配 {exe_name} 的进程")
+    if local_port is None:
+        return True
+    for attempt in range(1, 6):
+        _log_port_state(local_port, f"kill_exe 后检查 {attempt}/5")
+        if not _get_port_owners(local_port):
+            _port_debug_log(f"端口 {local_port} 已释放")
+            return True
+        time.sleep(1)
+    _port_debug_log(f"端口 {local_port} 仍被占用，未知进程不会被自动结束")
+    return False
+
+def kill_exe_old(exe_name = exe_name):
     print(f'开始终止{exe_name}')
     n = 0
     p = ''
@@ -201,9 +279,17 @@ def start_exe(local_port, run_type='单独', err_node_number=None,show_notificat
         if os.path.isfile(file_path):
             print(f"文件 '{file_path}' 存在")
             # state = run_exe(local_port, run_type)
-            cmd = fr'{exe_name_path} -f {object_name}\{type_}_clash_config_port{local_port}.yaml'  # ssrlocal_clash_SSR1.exe -f clash_config.yaml
+            config_path = os.path.abspath(file_path)
+            _sanitize_clash_ports(config_path, local_port)
+            _log_port_state(local_port, "启动核心程序前")
+            _port_debug_log(f"启动参数: caller_pid={os.getpid()}, exe={exe_name_path}, config={config_path}, run_type={run_type}, attempt={err_node_number}")
+            cmd = fr'{exe_name_path} -f {config_path}'
             # f'{type_}_clash_config_port10805.yaml'
             state = str(run_exe(local_port, run_type,cmd,object_name_output_log,type_,exe_name,pid,exe_name_path,err_node_number,show_notification_state))
+            _port_debug_log(f"run_exe 返回: state={state!r}")
+            _log_port_state(local_port, "run_exe 返回后")
+            _port_debug_log(f"run_exe 返回: state={state!r}")
+            _log_port_state(local_port, "run_exe 返回后")
             if '表示子进程已经终止' in state or '端口冲突' in state:
                 port88_err_num += 1
                 print('port88_err_num190', port88_err_num)
@@ -882,6 +968,21 @@ def Drission_get_Page(url='https://scitechdaily.com/news/space/', max_retries=3)
     return None
 
 
+def clean_ssr_link(ssr_url: str) -> str:
+    """去掉 ssr:// 后面的非 Base64 尾巴（含 ---- 分隔符和中文）。"""
+    if not ssr_url.startswith('ssr://'):
+        return ssr_url
+
+    body = ssr_url[6:]
+
+    # 标准 Base64 字符集：A-Z a-z 0-9 + / =
+    # 遇到第一个非这些字符（包括 - 和中文）就截断
+    match = re.match(r'[A-Za-z0-9+/=]+', body)
+    clean_body = match.group(0) if match else ''
+
+    return 'ssr://' + clean_body
+
+
 def get_config_informationurl(local_port):
     # http = urllib3.PoolManager()
 
@@ -895,7 +996,7 @@ def get_config_informationurl(local_port):
     link_url2_successful = ''
     link_url3_successful = ''
     n = 0
-    headers = {"accept": "text/fragment+html", "accept-encoding": "gzip, deflate, br", "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6", "cache-control": "no-cache",
+    headers = {"accept": "text/fragment+html", "accept-encoding": "gzip, deflate", "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6", "cache-control": "no-cache",
                "cookie": "_octo=GH1.1.1758989851.1648175506; logged_in=no; _device_id=b40a09d7ac237ca5865586e568e48c37; _gh_sess=PEtZgdLYYIZ%2FLPlo9ttBoDAonIJ%2B1rR3OdNKLczOAEFCTmiVXUm7dwJl6PtLuDGNWGD572PnqCw%2BN7mr3IMKNh79dnMVnjRoW6%2BBXEJHAHLNT4d7bAJ6TixdZqzi7DPIEQvZbkTd8NcXQ4zwWt62IcXBzPIoZjQvF4lwkRaTR5bL3khjZsiJWWMAqo5yg93b%2BPvWUvbpk2G1u8HcBATJoG8J2yQChArcPy42g6RZjWcz6y6fxnE%2Fo7LqOnhRPcibtRMdzbqjPF%2BozCglBof3cg%3D%3D--jrVlTPQrlvBbGQNx--76eLAMtsJL8KZIqufSYcuQ%3D%3D; tz=Asia%2FShanghai",
                "pragma": "no-cache", "referer": "https://github.com/Alvin9999/new-pac/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",
                "sec-ch-ua": "\" Not A;Brand\";v=\"99\", \"Chromium\";v=\"101\", \"Microsoft Edge\";v=\"101\"", "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": "\"Windows\"", "sec-fetch-dest": "empty",
@@ -908,33 +1009,28 @@ def get_config_informationurl(local_port):
     #     np2 = 0
     #     np3 = 0
     while True:
-        print(f'使用连接1{url1}进行更新！')
+        print(f'1012使用连接1:{url1}进行更新！')
         try:
             # req = urllib.request.Request(url1)
             # webpage = urllib.request.urlopen(req)
             # proxies = None
-            if n > 2:
-                print('使用AI_all_auto代理88')
+            if n > 8:
+                print('1018使用AI_all_auto代理88')
                 proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                 webpage = requests.get(url1, headers=headers, timeout=8, proxies=proxies)
             else:
-                print('不使用代理')
+                print(f'1022不使用代理__________{n}')
                 webpage = requests.get(url1, headers=headers, timeout=8)
+            print('状态码:', webpage.status_code)
+            print('Content-Type:', webpage.headers.get('Content-Type'))
+            print('Content-Encoding:', webpage.headers.get('Content-Encoding'))
+            print('原始字节前 100:', webpage.content[:100])
             html = webpage.text
+            with open(os.getcwd() + fr'\url1_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
+                f.write(f'{html}')
+            # print('1027html',html)
             # html = Drission_get_Page(url1)
             if html:
-            #     link_url1_successful = '连接1成功！'
-            #     print(link_url1_successful)
-                # print(webpage)
-                # 读取页面内容
-                # html = webpage.read()
-                # html = webpage.content
-                # html = webpage.text
-                # html = webpage
-                # print(html)
-                # 解析成文档对象
-                # print('解析成文档对象508',html)
-                # soup = BeautifulSoup(html, 'html.parser')  # 文档对象
                 code = BeautifulSoup(html, 'html.parser')
                 # p_list = code.find_all('p')
                 p_list = code.find_all('pre')
@@ -952,23 +1048,27 @@ def get_config_informationurl(local_port):
                         ssr = p.text
                         res_list.append(ssr)
                         print('ssr489', ssr)
-                break
+                        link_url1_successful = '连接1成功！'
+                        break
+                if link_url1_successful == '连接1成功！':
+                    cmd_on_color.printGre(link_url1_successful)
+                    break
 
         except Exception as err:
             print(err)
             print('连接1错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n >= 8:
+        if n >= 18:
             break
         n += 1
     if link_url1_successful != '连接1成功！':
         n2 = 0
-        print(f'连接{url1}失败，开始使用连接2{url2}更新！')
+        cmd_on_color.printMag(f'连接1:{url1}失败，开始使用连接2:{url2}更新！')
         while True:
             try:
                 # req = urllib.request.Request(url2)
-                if n > 2:
+                if n > 8:
                     print('使用AI_all_auto代理88')
                     proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                     webpage = requests.get(url2, headers=headers, timeout=8, proxies=proxies)
@@ -977,11 +1077,13 @@ def get_config_informationurl(local_port):
                     webpage = requests.get(url2, headers=headers, timeout=8)
 
                 link_url2_successful = '连接2成功！'
-                print(link_url2_successful)
+                print('1066link_url2_successful',link_url2_successful)
                 # print(webpage)
                 # 读取页面内容
                 # html = webpage.read()
                 html = webpage.content
+                with open(os.getcwd() + fr'\url2_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
+                    f.write(f'{html}')
                 # print(html)
                 # 解析成文档对象
                 print('解析成文档对象508')
@@ -991,8 +1093,7 @@ def get_config_informationurl(local_port):
                 p_list = code.find_all('pre')
 
                 err = ''
-                # with open(os.getcwd() + r'\ssr.txt', 'w', encoding='utf-8') as f:
-                #     f.write('')
+
                 for p in p_list:
 
                     if 'ssr://' in str(p):
@@ -1008,16 +1109,16 @@ def get_config_informationurl(local_port):
             except Exception as err:
                 print(f'连接2{url2}错误，2秒后重试！==>>{err}')
                 time.sleep(2)
-            if n2 >= 8:
+            if n2 >= 18:
                 break
             n2 += 1
         if link_url2_successful != '连接2成功！':
             n3 = 0
-            print(f'连接12都失败，开始使用连接3{url3}更新！')
+            cmd_on_color.printMag(f'连接12都失败，开始使用连接3{url3}更新！')
             while True:
                 try:
                     # req = urllib.request.Request(url3)
-                    if n3 > 2:
+                    if n3 > 8:
                         print('使用AI_all_auto代理88')
                         proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                         webpage = requests.get(url3, headers=headers, timeout=8, proxies=proxies)
@@ -1026,11 +1127,13 @@ def get_config_informationurl(local_port):
                         webpage = requests.get(url3, headers=headers, timeout=8)
 
                     link_url3_successful = '连接3成功！'
-                    print(link_url3_successful)
+                    print('1131link_url3_successful',link_url3_successful)
                     # print(webpage)
                     # 读取页面内容
                     # html = webpage.read()
                     html = webpage.content
+                    with open(os.getcwd() + fr'\url3_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
+                        f.write(f'{html}')
                     # print(html)
                     # 解析成文档对象
                     print('解析成文档对象508')
@@ -1057,7 +1160,7 @@ def get_config_informationurl(local_port):
                 except Exception as err:
                     print('连接3错误，2秒后重试！')
                     time.sleep(2)
-                if n3 >= 8:
+                if n3 >= 18:
                     break
                 n3 += 1
             if link_url3_successful != '连接3成功！':
@@ -1108,7 +1211,7 @@ def get_config_informationurl(local_port):
         proxies = unique_proxies
         print('proxies651',proxies)
         clash_config = {
-            "mixed-port": 7892,
+            "mixed-port": 7898,
             "socks-port": local_port,  # 固定 SOCKS5 端口
             "allow-lan": False,
             "mode": "rule",
@@ -1172,7 +1275,7 @@ def get_config_informationurl2(local_port):
             else:
                 reg_list = reg.split()
                 link_url2_successful = '连接2成功！'
-                print(link_url2_successful)
+                print('1261link_url2_successful',link_url2_successful)
                 break
 
         except Exception as err:
@@ -1184,11 +1287,12 @@ def get_config_informationurl2(local_port):
             break
         n += 1
     res_list = []
+    # print('1273reg_list',reg_list)
     for reg in reg_list:
             # print(sss[0:3])
             # if 'ssr:' in sss[0:3] :
         if 'ssr://' in reg:
-            # print('767ssr',reg)
+            print('767ssr',reg)
             res_list.append(reg)
     ssr_links = list(dict.fromkeys(res_list))
     # time.sleep(188)
@@ -1277,12 +1381,13 @@ def get_config_informationurl3(local_port):
             break
         n += 1
     res_list = []
+    # print('1367reg_list',reg_list)
     for reg in reg_list:
             # print(sss[0:3])
             # if 'ssr:' in sss[0:3] :
         if 'ssr://' in reg:
             # print('767ssr',reg)
-            res_list.append(reg)
+            res_list.append(clean_ssr_link(reg))
     ssr_links = list(dict.fromkeys(res_list))
     # time.sleep(188)
     congfig_list = []
@@ -1306,7 +1411,7 @@ def get_config_informationurl3(local_port):
     # proxies = [parse_ssr(link) for link in ssr_links]
     proxies = []
     failed_proxies = []
-
+    print('1413ssr_links',ssr_links)
     for link in ssr_links:
         result = parse_ssr(link)
 
@@ -1394,8 +1499,7 @@ def get_config_informationurls(local_port):
 
         # print('1265unique_proxies',unique_proxies)
         clash_config = {
-            "mixed-port": local_port,
-            "socks-port": local_port,  # 固定 SOCKS5 端口
+            "socks-port": local_port,  # 仅使用 SOCKS5 入口
             "allow-lan": False,
             "mode": "rule",
             "log-level": "info",
@@ -1467,8 +1571,7 @@ def get_config_informationurl_old(local_port):
 
     proxies = unique_proxies
     clash_config = {
-        "mixed-port": local_port,
-        "socks-port": local_port,  # 固定 SOCKS5 端口
+        "socks-port": local_port,  # 仅使用 SOCKS5 入口
         "allow-lan": False,
         "mode": "rule",
         "log-level": "info",
@@ -1633,7 +1736,7 @@ def main_proxy(local_port=10806):
 
     # 启动监控进程
     subprocess.Popen([sys.executable, "monitor.py", str(pid), f"{type_}"])
-    kill_exe()
+    kill_exe(exe_name, local_port)
 
 
 
@@ -1650,8 +1753,8 @@ def main_proxy(local_port=10806):
                     show_notification(f"端口 {local_port} 链接错误！准备更新配置", f"不可以上网！【第{n+1}次检测)】", "error")
                 print(f'{n}=======代理错误，疑似代理或IP配置有错误？开始重新获取最新IP配置=={type_}')
 
-                # if n < 8:
-                if n >= 8:#测试
+                if n < 8:
+                # if n >= 8:#测试
                     clash_config = get_config_informationurl(local_port)
                 else:
                     clash_config = get_config_informationurls(local_port)
@@ -1669,7 +1772,7 @@ def main_proxy(local_port=10806):
                     # upload(f'{type_}_clash_config_port{local_port}.yaml')
                     # upload(f'{type_}_clash_config_port88.yaml')
                 print(f'开始杀死进程{exe_name}')
-                kill_exe()  # exe_name, exe_name_path, object_name
+                kill_exe(exe_name, local_port)  # exe_name, exe_name_path, object_name
             if state_ == f'有一个在运行，不能同时运行2个':
                 def popup():
                     win32api.MessageBox(None, f'有一个在运行，不能同时运行2个{type_}', '来自FSO的警告', win32con.MB_ICONWARNING + win32con.MB_SERVICE_NOTIFICATION)
@@ -1703,71 +1806,6 @@ def main_proxy(local_port=10806):
             else:
                 win32api.MessageBox(None, f'严重错误:{err}，程序:{type_}', '来自FSO的警告', win32con.MB_ICONWARNING + win32con.MB_SERVICE_NOTIFICATION)
         n += 1
-def SS1_old():
-    cmd_on_color.printCya(f'++++++++++++++++++++++++++++++++更新{type_}中，请耐心等待............++++++++++++++++++++++++++++++++')
-
-    print(f'开始检查进程{exe_name}是否正常打开？')
-    pids = psutil.pids()
-    p_name_list = []
-    p = ''
-    for pid in pids:
-        try:
-            p = psutil.Process(pid)
-        except:
-            # traceback.print_exc()
-            pass
-        # print(p.name())
-        p_name_list.append(p.name())
-        # print('pid-%s,pname-%s' % (pid, p.name()))
-    p_name_all = ','.join(p_name_list)
-    if f'sslocal_{type_}.exe' in p_name_all:
-        print(f'进程sslocal_{type_}.exe，已经启动！无需再次启动！')
-    else:
-        print(f'进程sslocal_{type_}.exe，未启动！再次开始启动！')
-        # state = start_exe()
-        # if success == f'启动{exe_name}成功':
-        #     cmd_on_color.printGre(f'success642==>>{success}')
-        # time.sleep(2)
-    print('开始检查代理是否可以上网')
-    n = 0
-    while True:
-        # print(n)
-        import download_files
-        state, average_speed = download_files.download_file_state('https://i.pinimg.com/originals/cd/55/08/cd5508e5c2e50e38e4227ac630741f5d.gif', os.getcwd() + r"\test_speed.gif", '10806')
-        if state == '下载失败':
-            print('代理错误，疑似代理或IP配置有错误？开始重新获取最新IP配置')
-            # config = get_config_informationurl(10806)
-            # config = get_config_informationurl1()
-            # config = get_config_informationurl3()
-
-
-            # with open(object_name + f'\{type_}_configs_port10805.json', 'w+', encoding='utf-8') as f:
-            #     f.write(config.replace('88', '10806'))
-            # with open(object_name + f'\{type_}_configs_port88.yaml', 'w+', encoding='utf-8') as f:
-            #     f.write(config.replace('10806', '88'))
-            print(f'开始杀死进程{exe_name}')
-            kill_exe()  # exe_name, exe_name_path, object_name
-            print(f'开始启动进程{exe_name}')
-            # state = start_exe()  # exe_name,exe_name_path,object_name
-            # if success == f'启动{exe_name}成功':
-            #     cmd_on_color.printGre(f'success642==>>{success}')
-        else:
-            status = '可以上网'
-            # with open(os.getcwd() + r'\ssr2.txt', 'r+', encoding='utf-8') as f:
-            #     old_data = f.read()
-            # with open(os.getcwd() + r'\ss.txt', 'w+', encoding='utf-8') as f:
-            #     f.write(old_data)
-            # f.close()
-            status = cmd_on_color.printGre(status)
-            cmd_on_color.printGre('此代理可以上网！端口为===============》》》》》》》》》》》》》》》》》》》：10806【Shadowsocks1】')
-            break
-        if n >= 2:
-            status = '不可上网'
-            status = cmd_on_color.printRed(status)
-            cmd_on_color.printRed('10806【Shadowsocks1】此代理最终不可以上网！请更换下一个代理！')
-            break
-        n += 1
-    return status, average_speed
 
 
 
@@ -1788,23 +1826,39 @@ def main_proxy_log():
     log_file = f"{object_name_output_log}/{type_}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_output_log.txt"
 
     class Logger:
-        def __init__(self, log_file):
-            self.terminal = sys.stdout
-            self.log = open(log_file, "a", encoding="utf-8")
+        def __init__(self, log_file, terminal):
+            self.terminal = terminal
+            self.log = open(log_file, "a", encoding="utf-8", buffering=1)
 
         def write(self, message):
-            self.terminal.write(message)
+            if not message:
+                return
+            try:
+                self.terminal.write(message)
+                self.terminal.flush()
+            except Exception:
+                pass
             self.log.write(message)
-            self.log.flush()  # 确保实时写入文件
+            self.log.flush()
 
         def flush(self):
-            # 必须实现flush方法
-            pass
+            try:
+                self.terminal.flush()
+            except Exception:
+                pass
+            self.log.flush()
+
+        def isatty(self):
+            return getattr(self.terminal, "isatty", lambda: False)()
 
     # 使用示例
     # if __name__ == "__main__":
     # 重定向输出到控制台和日志文件
-    sys.stdout = Logger(log_file)
+    original_stdout, original_stderr = sys.stdout, sys.stderr
+    sys.stdout = Logger(log_file, original_stdout)
+    sys.stderr = Logger(log_file, original_stderr)
+    print(f"[PORT-DEBUG] 日志文件: {os.path.abspath(log_file)}")
+    print(f"[PORT-DEBUG] 程序身份: type={type_}, python_pid={os.getpid()}, exe={exe_name_path}, cwd={os.getcwd()}")
     main_proxy()
 
     # 可选：恢复标准输出
@@ -1814,5 +1868,6 @@ def main_proxy_log():
 if __name__ == "__main__":
     # main_proxy()
     main_proxy_log()
-    # get_config_informationurl2(10806)
+    # get_config_informationurl(10806)
+    # get_config_informationurl3(10806)
     # print(parse_ssr('ssr://MjAwMTpiYzg6MTIwMzoxMDY6OjMwMTo2MDA2NjphdXRoX2NoYWluX2E6Y2hhY2hhMjAtaWV0Zjp0bHMxLjJfdGlja2V0X2F1dGg6Wkc5dVozUmhhWGRoYm1jdVkyOXQvP29iZnNwYXJhbT0mcmVtYXJrcz1VMU5TNklxQzU0SzVMV2x3ZGpZ'))
