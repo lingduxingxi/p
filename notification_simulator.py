@@ -62,6 +62,22 @@ def register_app_id_if_needed(app_id: str, display_name: str, icon_uri: str):
 
         pass
 
+import socket
+
+
+def is_local_ip(target="192.168.101.166"):
+    """当前电脑 IP 是否为 target，是则返回 True。"""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            # 不会真正发包，只是让系统选出默认出口网卡的 IP
+            s.connect(("8.8.8.8", 80))
+            local_ip = s.getsockname()[0]
+        finally:
+            s.close()
+        return local_ip == target
+    except Exception:
+        return False
 
 def show_notification(title: str, message: str, notification_type: str = "info", duration: int = 6,state_show_notification = True):
     """
@@ -77,6 +93,8 @@ def show_notification(title: str, message: str, notification_type: str = "info",
     # state_show_notification = False #关闭通知
     # if state_show_notification: #所有端口
     # global show_notification_state
+    if not is_local_ip():
+        return
     if not state_show_notification:
         return
     print('state_show_notification72',state_show_notification,title)
