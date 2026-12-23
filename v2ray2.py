@@ -50,21 +50,21 @@ today = time.strftime('%Y%m%d', time.localtime())
 # url11 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/configs/trojan.txt' #
 
 
-url3 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url2 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url1 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  # github.com镜像
+url3 = "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url1 = "https://alvin9999.com//v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  # github.com镜像
 
 
 url11_list = [
-    'https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
-    'https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
-    'https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
+    'https://alvin9999.com/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
+    'https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
+    'https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
 
 ]
 url11_source_list = [
-    "https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以  只有9个
-    "https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以  但仅仅2个    66个
-    "https://github.com/Alvin9999-newpac/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以 但仅仅2个  32个节点
+    "https://alvin9999.com/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以  只有9个
+    "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以  但仅仅2个    66个
+    "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以 但仅仅2个  32个节点
 
 ]
 
@@ -436,8 +436,8 @@ def get_config_informationurl1_old(local_port):
             # html = rsp.data.decode()
             html = requests.get(url1, headers=headers, timeout=8).text
             link_url1_successful = '连接1成功！'
-            print(link_url1_successful)
-            # print(html)
+            cmd_on_color.printGre(f'439link_url1_successful:{link_url1_successful}')
+            print("440html",html)
             soup = BeautifulSoup(html, 'html.parser')
             # links = re.findall(r'vless://[^\s`"]+', str(html))
             # node_links = []
@@ -551,7 +551,7 @@ def get_config_informationurl1(local_port=10999):
         "Connection": "keep-alive"  # 保持长连接，避免频繁断开
     }
     # url1_list = ["https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub", "https://github.com/abshare3/abshare3.github.io", "https://github.com/mksshare/mksshare.github.io"]  # 备用 可筛选可用的ss   B64 解码
-    congfig_list = []
+    link_url1_successful = ''
     node_links = []
     for i, url1 in enumerate(url11_list):
         if 'ermaozi' in url1:  # 不用解码
@@ -565,8 +565,8 @@ def get_config_informationurl1(local_port=10999):
                     # link_url1_successful = '连接1成功！'
                     # print(link_url1_successful)
                     # break
-                    if n > 2:
-                        print('使用AI_all_auto代理88')
+                    if n > 8:
+                        print('569使用AI_all_auto代理88')
                         proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                         try:
                             reg = requests.get(url11_source_list[i], headers=headers, timeout=8, proxies=proxies).text
@@ -593,9 +593,10 @@ def get_config_informationurl1(local_port=10999):
                             #     reg = requests.get('https://github.com/mksshare/mksshare.github.io', headers=headers, timeout=8).text
                             # else:
                             #     reg = requests.get('https://raw.githubusercontent.com/ripaojiedian/freenode/refs/heads/main/sub', headers=headers, timeout=8).text
-                    link_url1_successful = '连接1成功！'
-                    print(link_url1_successful)
-                    # print('reg631',reg)
+
+                    # print('re598',reg)
+                    with open(os.getcwd() + fr'\url1_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
+                        f.write(f'{reg}')
                     soup = BeautifulSoup(reg, 'html.parser')
                     # print('soup1192',soup)
 
@@ -604,34 +605,41 @@ def get_config_informationurl1(local_port=10999):
                         # print('soup1197', soup)
                         # time.sleep(188)
                         if '<!DOCTYPE html>' in str(soup):
-                            codes = soup.find_all('code')
-                            for ii, code_ in enumerate(codes):
-                                if ii == 1:
-                                    b64_https_ = code_.text.rstrip()
-                                    print('soup_646', b64_https_)
-                                    n2 = 0
-                                    while True:
-                                        print(f'使用连接{b64_https_}进行解析！')
-                                        try:
-                                            if n2 > 2:
-                                                print('使用AI_all_auto代理88')
-                                                proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
-                                                soup = requests.get(b64_https_, headers=headers, timeout=8, proxies=proxies).text
-                                            else:
-                                                print('不使用代理')
-                                                soup = requests.get(b64_https_, headers=headers, timeout=8).text
-                                            link_url1_successful = f'连接{b64_https_}成功！'
-                                            print(link_url1_successful)
-                                            break
-
-                                        except Exception as err:
-                                            print(err)
-                                            print(f'连接{b64_https_}错误，2秒后重试！')
-                                            time.sleep(2)
-                                        # print(n)
-                                        if n2 >= 8:
-                                            break
-                                        n2 += 1
+                            link_url1_successful = '连接1成功！'
+                            cmd_on_color.printGre(link_url1_successful)
+                            break
+                            # soup_pres = soup.find_all('pre')
+                            # codes = []
+                            # for soup_pre in soup_pres:
+                            #
+                            #     codes.append(soup_pre.find('code'))
+                            # for ii, code_ in enumerate(codes):
+                            #     # if ii == 1:
+                            #         b64_https_ = code_.text.rstrip()
+                            #         print('soup_646', b64_https_)
+                            #         n2 = 0
+                            #         while True:
+                            #             print(f'使用连接{b64_https_}进行解析！')
+                            #             try:
+                            #                 if n2 > 2:
+                            #                     print('使用AI_all_auto代理88')
+                            #                     proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
+                            #                     soup = requests.get(b64_https_, headers=headers, timeout=8, proxies=proxies).text
+                            #                 else:
+                            #                     print('不使用代理')
+                            #                     soup = requests.get(b64_https_, headers=headers, timeout=8).text
+                            #                 link_url1_successful = f'连接{b64_https_}成功！'
+                            #                 print(link_url1_successful)
+                            #                 break
+                            #
+                            #             except Exception as err:
+                            #                 print(err)
+                            #                 print(f'连接{b64_https_}错误，2秒后重试！')
+                            #                 time.sleep(2)
+                            #             # print(n)
+                            #             if n2 >= 18:
+                            #                 break
+                            #             n2 += 1
                         # print('soup672',soup)
 
                     else:
@@ -642,11 +650,12 @@ def get_config_informationurl1(local_port=10999):
                     print('连接1错误，2秒后重试！')
                     time.sleep(2)
                 # print(n)
-                if n >= 8:
+                if n >= 18:
                     # os.system('python SS1_ip2.py')
                     break
                 n += 1
-    # print('649soup',soup)
+        if link_url1_successful == '连接1成功！':
+            break
     for i, k in enumerate(soup.find_all('pre')):
         if '://' in str(k):
             node_links.append(k.text)
@@ -712,7 +721,7 @@ def get_config_informationurl2(local_port=10999):
                             # else:
                             #     reg = requests.get('https://raw.githubusercontent.com/ripaojiedian/freenode/refs/heads/main/sub', headers=headers, timeout=8).text
                     link_url2_successful = '连接2成功！'
-                    print(link_url2_successful)
+                    cmd_on_color.printGre(f"715link_url2_successful:{link_url2_successful}")
                     # print('reg631',reg)
                     soup = BeautifulSoup(reg, 'html.parser')
                     # print('soup1192',soup)
@@ -2497,6 +2506,6 @@ if __name__ == "__main__":
     # main_proxy()
 
     main_proxy_log()
-    # get_config_informationurl1(10999)
+    get_config_informationurl1(10999)
     # get_config_informationurl2(10999)
 
