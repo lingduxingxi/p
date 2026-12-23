@@ -79,7 +79,7 @@ url2_source_list = [
 url3 = "https://s3.dualstack.us-west-2.amazonaws.com/zhifan2/ss.html"
 # url2 = "https://tr3.freeair888.club/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"
 url1 = "https://gitlab.com/zhifan999/fq/-/wikis/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  #github.com的镜像
-url2 = "https://github.com/Alvin9999-newpac/fanqiang/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 
 ##https://raw.githubusercontent.com/wenxig/dongtai-sub/refs/heads/main/data/sub.txt  自动抓取 Alvin9999的节点
 
