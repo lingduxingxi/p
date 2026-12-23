@@ -5,6 +5,7 @@ import binascii
 import json
 import re
 import subprocess
+import socket
 import threading
 import urllib.parse
 
@@ -136,8 +137,97 @@ def download_file_state(file_path, url, proxy_port):
         time.sleep(2)
     return err
 
+def _port_debug_log(message):
+    print(f"[PORT-DEBUG {datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]}] {message}")
 
-def kill_exe(exe_name = exe_name):
+
+def _get_port_owners(local_port):
+    owners = []
+    try:
+        for conn in psutil.net_connections(kind="tcp"):
+            if conn.laddr and conn.laddr.port == int(local_port) and conn.status == psutil.CONN_LISTEN:
+                item = {"pid": conn.pid, "local": str(conn.laddr), "status": conn.status}
+                if conn.pid:
+                    try:
+                        p = psutil.Process(conn.pid)
+                        item.update(name=p.name(), exe=p.exe(), cmdline=p.cmdline())
+                    except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
+                        item["process_info_error"] = str(e)
+                owners.append(item)
+    except Exception as e:
+        _port_debug_log(f"端口进程查询失败: {e!r}")
+    return owners
+
+
+def _log_port_state(local_port, stage):
+    owners = _get_port_owners(local_port)
+    _port_debug_log(f"{stage}: port={local_port}, owners={owners}")
+    own_names = {exe_name.lower()}
+    other_owners = [o for o in owners if str(o.get("name") or "").lower() not in own_names]
+    if owners and not other_owners:
+        # 占用者只有本程序核心时，属于核心正常监听/尚未退出，不是端口冲突，
+        # 不做 bind_test，避免产生误导性的 winerror=10048。
+        if "kill_exe" in stage:
+            _port_debug_log(f"{stage}: 本程序核心 {exe_name} 尚未退出，仍在监听 {local_port}（等待释放，跳过 bind_test）")
+        else:
+            _port_debug_log(f"{stage}: 本程序核心 {exe_name} 正常监听 {local_port}（自身占用，非端口冲突，跳过 bind_test）")
+        return
+    if other_owners:
+        _port_debug_log(f"{stage}: 检测到其它进程占用 {local_port}: {other_owners}")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("127.0.0.1", int(local_port)))
+        _port_debug_log(f"{stage}: bind_test=成功")
+    except OSError as e:
+        _port_debug_log(f"{stage}: bind_test=失败, winerror={getattr(e, 'winerror', None)}, errno={e.errno}, error={e}")
+    finally:
+        sock.close()
+
+
+def _sanitize_clash_ports(config_path, local_port):
+    # 本程序只使用 SOCKS5 入口，删除与 socks-port 重复的 mixed-port。
+    with open(config_path, "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    mixed = cfg.get("mixed-port")
+    _port_debug_log(f"配置检查: path={os.path.abspath(config_path)}, mixed-port={mixed!r}, socks-port={cfg.get('socks-port')!r}, target={local_port}")
+    cfg["socks-port"] = int(local_port)
+    if mixed is not None and int(mixed) == int(local_port):
+        cfg.pop("mixed-port", None)
+        _port_debug_log(f"已修复同端口冲突：移除 mixed-port={mixed}，保留 socks-port={local_port}")
+    with open(config_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+    _port_debug_log(f"配置修复后: mixed-port={cfg.get('mixed-port')!r}, socks-port={cfg.get('socks-port')!r}")
+    return cfg
+
+
+def kill_exe(exe_name=exe_name, local_port=None):
+    _port_debug_log(f"kill_exe 开始: exe={exe_name}, port={local_port}, caller_pid={os.getpid()}")
+    targets = []
+    for p in psutil.process_iter(['pid', 'name', 'exe', 'cmdline']):
+        try:
+            if (p.info.get('name') or '').lower() == exe_name.lower():
+                _port_debug_log(f"终止目标进程: pid={p.pid}, info={p.info}")
+                p.kill()
+                targets.append(p)
+        except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
+            _port_debug_log(f"终止进程跳过: {e}")
+    if targets:
+        gone, alive = psutil.wait_procs(targets, timeout=5)
+        _port_debug_log(f"进程终止结果: gone={[p.pid for p in gone]}, alive={[p.pid for p in alive]}")
+    else:
+        _port_debug_log(f"未找到进程名完全匹配 {exe_name} 的进程")
+    if local_port is None:
+        return True
+    for attempt in range(1, 6):
+        _log_port_state(local_port, f"kill_exe 后检查 {attempt}/5")
+        if not _get_port_owners(local_port):
+            _port_debug_log(f"端口 {local_port} 已释放")
+            return True
+        time.sleep(1)
+    _port_debug_log(f"端口 {local_port} 仍被占用，未知进程不会被自动结束")
+    return False
+
+def kill_exe_old(exe_name = exe_name):
     print(f'开始终止{exe_name}')
     n = 0
     p = ''
@@ -190,9 +280,16 @@ def start_exe(local_port, run_type='单独', err_node_number=None,show_notificat
         if os.path.isfile(file_path):
             print(f"文件 '{file_path}' 存在")
             # state = run_exe(local_port, run_type)
-            cmd = fr'{exe_name_path} -f {object_name}\{type_}_clash_config_port{local_port}.yaml'  # ssrlocal_clash_SSR1.exe -f clash_config.yaml
+            config_path = os.path.abspath(file_path)
+            kill_exe(exe_name, local_port)
+            _sanitize_clash_ports(config_path, local_port)
+            _log_port_state(local_port, "启动核心程序前")
+            _port_debug_log(f"启动参数: caller_pid={os.getpid()}, exe={exe_name_path}, config={config_path}, run_type={run_type}, attempt={err_node_number}")
+            cmd = fr'{exe_name_path} -f {config_path}'
             # f'{type_}_clash_config_port10805.yaml'
             state = str(run_exe(local_port, run_type,cmd,object_name_output_log,type_,exe_name,pid,exe_name_path,err_node_number,show_notification_state))
+            _port_debug_log(f"run_exe 返回: state={state!r}")
+            _log_port_state(local_port, "run_exe 返回后")
             if '表示子进程已经终止' in state or '端口冲突' in state:
                 port88_err_num += 1
                 print('port88_err_num193', port88_err_num)
@@ -1022,7 +1119,7 @@ def get_config_informationurl1(local_port):
 
     print(
         f"get_config_informationurl1："
-        f"成功解析 {len(config_list)}/{len(ssr_links)} 个 SSR 节点"
+        f"1122成功解析 {len(config_list)}/{len(ssr_links)} 个 SSR 节点"
     )
 
     if config_err_list:
@@ -1300,6 +1397,7 @@ def get_config_informationurl(local_port):
         return out
 
     congfig_list = dedup_configs(congfig_list1 + congfig_list2 + congfig_list3)
+    cmd_on_color.printMag(f"1400总共的节点数目：{len(congfig_list)}")
     # with open(fr'ssr1_congfig_list.txt', 'w+', encoding='utf-8') as f:
     #     f.write(f"{congfig_list}")
     if len(congfig_list) != 0:
@@ -1317,8 +1415,7 @@ def get_config_informationurl(local_port):
 
         # print('1265unique_proxies',unique_proxies)
         clash_config = {
-            "mixed-port": local_port,
-            "socks-port": local_port,  # 固定 SOCKS5 端口
+            "socks-port": local_port,  # 仅使用 SOCKS5 入口
             "allow-lan": False,
             "mode": "rule",
             "log-level": "info",
@@ -1438,7 +1535,7 @@ def main_proxy(local_port=10805):
 
     # 启动监控进程
     subprocess.Popen([sys.executable, "monitor.py", str(pid), f"{type_}"])
-    kill_exe()
+    kill_exe(exe_name, local_port)
 
 
 
@@ -1453,6 +1550,8 @@ def main_proxy(local_port=10805):
             if f'不可以上网' in state_ or f'不可知的异常' in state_:
                 if n <= 2:
                     show_notification(f"端口 {local_port} 链接错误！准备更新配置", f"不可以上网！【第{n+1}次检测)】", "error")
+                print(f'开始杀死进程{exe_name}')
+                kill_exe(exe_name, local_port)  # exe_name, exe_name_path, object_name
                 print(f'代理错误，疑似代理或IP配置有错误？开始重新获取最新IP配置=={type_}')
                 clash_config = get_config_informationurl(local_port)
                 # config = get_config_informationurl1()
@@ -1468,8 +1567,6 @@ def main_proxy(local_port=10805):
                     # time.sleep(2)
                     # upload(f'{type_}_clash_config_port{local_port}.yaml')
                     # upload(f'{type_}_clash_config_port88.yaml')
-                print(f'开始杀死进程{exe_name}')
-                kill_exe()  # exe_name, exe_name_path, object_name
             if state_ == f'有一个在运行，不能同时运行2个':
                 def popup():
                     win32api.MessageBox(None, f'有一个在运行，不能同时运行2个{type_}', '来自FSO的警告', win32con.MB_ICONWARNING + win32con.MB_SERVICE_NOTIFICATION)
@@ -1502,71 +1599,6 @@ def main_proxy(local_port=10805):
             else:
                 win32api.MessageBox(None, f'严重错误:{err}，程序:{type_}', '来自FSO的警告', win32con.MB_ICONWARNING + win32con.MB_SERVICE_NOTIFICATION)
         n += 1
-def SS1_old():
-    cmd_on_color.printCya(f'++++++++++++++++++++++++++++++++更新{type_}中，请耐心等待............++++++++++++++++++++++++++++++++')
-
-    print(f'开始检查进程{exe_name}是否正常打开？')
-    pids = psutil.pids()
-    p_name_list = []
-    p = ''
-    for pid in pids:
-        try:
-            p = psutil.Process(pid)
-        except:
-            # traceback.print_exc()
-            pass
-        # print(p.name())
-        p_name_list.append(p.name())
-        # print('pid-%s,pname-%s' % (pid, p.name()))
-    p_name_all = ','.join(p_name_list)
-    if f'sslocal_{type_}.exe' in p_name_all:
-        print(f'进程sslocal_{type_}.exe，已经启动！无需再次启动！')
-    else:
-        print(f'进程sslocal_{type_}.exe，未启动！再次开始启动！')
-        # state = start_exe()
-        # if success == f'启动{exe_name}成功':
-        #     cmd_on_color.printGre(f'success642==>>{success}')
-        # time.sleep(2)
-    print('开始检查代理是否可以上网')
-    n = 0
-    while True:
-        # print(n)
-        import download_files
-        state, average_speed = download_files.download_file_state('https://i.pinimg.com/originals/cd/55/08/cd5508e5c2e50e38e4227ac630741f5d.gif', os.getcwd() + r"\test_speed.gif", '10805')
-        if state == '下载失败':
-            print('代理错误，疑似代理或IP配置有错误？开始重新获取最新IP配置')
-            # config = get_config_informationurl(10805)
-            # config = get_config_informationurl1()
-            # config = get_config_informationurl3()
-
-
-            # with open(object_name + f'\{type_}_configs_port10805.json', 'w+', encoding='utf-8') as f:
-            #     f.write(config.replace('88', '10805'))
-            # with open(object_name + f'\{type_}_configs_port88.json', 'w+', encoding='utf-8') as f:
-            #     f.write(config.replace('10805', '88'))
-            print(f'开始杀死进程{exe_name}')
-            kill_exe()  # exe_name, exe_name_path, object_name
-            print(f'开始启动进程{exe_name}')
-            # state = start_exe()  # exe_name,exe_name_path,object_name
-            # if success == f'启动{exe_name}成功':
-            #     cmd_on_color.printGre(f'success642==>>{success}')
-        else:
-            status = '可以上网'
-            # with open(os.getcwd() + r'\ssr1.txt', 'r+', encoding='utf-8') as f:
-            #     old_data = f.read()
-            # with open(os.getcwd() + r'\ss.txt', 'w+', encoding='utf-8') as f:
-            #     f.write(old_data)
-            # f.close()
-            status = cmd_on_color.printGre(status)
-            cmd_on_color.printGre('此代理可以上网！端口为===============》》》》》》》》》》》》》》》》》》》：10805【Shadowsocks1】')
-            break
-        if n >= 2:
-            status = '不可上网'
-            status = cmd_on_color.printRed(status)
-            cmd_on_color.printRed('10805【Shadowsocks1】此代理最终不可以上网！请更换下一个代理！')
-            break
-        n += 1
-    return status, average_speed
 
 
 
