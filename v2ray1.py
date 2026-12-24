@@ -621,9 +621,9 @@ def get_config_informationurl(local_port):
 
     # 步骤2: 按值排序（升序）
     valid_node_list_sorted_data = sorted(indexed_data, key=lambda x: float(x[1]), reverse=True)
-    with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'w+', encoding='utf-8') as f:
+    with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'w+', encoding='utf-8') as f:
         f.write(f'{valid_node_list_sorted_data}')
-    with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'w+', encoding='utf-8') as f:
+    with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'w+', encoding='utf-8') as f:
         f.write(f'{valid_node_list}')
 
     # 步骤3: 输出排序后的序号和对应值
@@ -786,7 +786,7 @@ def start_exe(local_port, run_type='单独', err_node_number=1,show_notification
     state = f'不可以上网'
     # node_int = 8
     try:
-        with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+        with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
             valid_node_list = eval(f.read())
         node_int = len(valid_node_list)
     except:
@@ -828,9 +828,9 @@ def start_exe(local_port, run_type='单独', err_node_number=1,show_notification
                         else:
                             kill_exe(exe_name)
                         try:
-                            with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
+                            with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
                                 valid_node_list_sorted_data = eval(f.read())
-                            with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                            with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                                 valid_node_list = eval(f.read())
 
                             for new_idx, (old_idx, value) in enumerate(valid_node_list_sorted_data, start=1):
@@ -896,7 +896,7 @@ def main_proxy(local_port=10822):
     n=0
 
     try:
-        with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+        with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
             valid_node_list = eval(f.read())
         node_index = len(valid_node_list)
     except:
@@ -918,7 +918,7 @@ def main_proxy(local_port=10822):
         print(f'575开始杀死进程{exe_name}')
         kill_all_proxy_cores()  # exe_name, exe_name_path, object_name
         try:
-            with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+            with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                 valid_node_list = eval(f.read())
             node_index = len(valid_node_list)
         except:
@@ -927,9 +927,9 @@ def main_proxy(local_port=10822):
         kill_all_proxy_cores()
         while True:
             try:
-                with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
+                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
                     valid_node_list_sorted_data = eval(f.read())
-                with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                     valid_node_list = eval(f.read())
                 break
             except:
@@ -962,7 +962,7 @@ def main_proxy(local_port=10822):
         try:
             # 新增修复代码
             try:
-                with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                     valid_node_list = eval(f.read())
                 node_index = len(valid_node_list)
             except:
@@ -988,9 +988,9 @@ def main_proxy(local_port=10822):
                         kill_all_proxy_cores()
                         while True:
                             try:
-                                with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
+                                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
                                     valid_node_list_sorted_data = eval(f.read())
-                                with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                                     valid_node_list = eval(f.read())
                                 break
                             except:
