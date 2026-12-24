@@ -505,7 +505,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
             port8100_state = '302未知状态'
             try:
                 test_url = "https://api.ipify.org"
-                attempt_count = 8  # 固定尝试次数为3次
+                attempt_count = 18  # 固定尝试次数为3次
 
                 # 根据端口和错误节点号设置不同的尝试间隔
                 if local_port == 88:
@@ -516,6 +516,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                     else:
                         sleep_interval = 8
                 else:
+                    # if local_port == 10999:
+                    #     attempt_count = 18
                     if err_node_number < 8:
                         if 'GoflywayTools' in str(type_):
                             sleep_interval = 8
