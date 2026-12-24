@@ -76,7 +76,8 @@ url2_source_list = [
 # url2 = "https://cdn.jsdelivr.net/gh/Alvin9999/pac2@latest/SS-Kcptun/ssconfig.txt"
 # url1 = "https://a1.trump2023.org/Alvin9999/new-pac/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"#废弃
 # url1 = "https://bku8.xyz/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"
-url3 = "https://s3.dualstack.us-west-2.amazonaws.com/zhifan2/ss.html"
+url3 = "https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
+url13 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
 # url2 = "https://tr3.freeair888.club/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"
 url1 = "https://gitlab.com/zhifan999/fq/-/wikis/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  #github.com的镜像
 url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
@@ -1188,6 +1189,7 @@ def get_config_informationurl3(timeout=2):
     http = urllib3.PoolManager()
     html = ''
     soup = ''
+    reg = ''
     n = 0
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.26"}
     while True:
@@ -1204,7 +1206,10 @@ def get_config_informationurl3(timeout=2):
             # rsp = http.request('GET', url3, timeout=28, headers=headers, proxies=proxies)
             if 2 < n <= 6:
                 print('不走代理')
-                reg = requests.get(url3, headers=headers, timeout=8).text
+                try:
+                    reg = requests.get(url3, headers=headers, timeout=8).text
+                except:
+                    reg = requests.get(url13, headers=headers, timeout=8).text
             elif 6 < n <= 8:
                 print('走代理……端口：' + proxy_port)
                 proxies = {"http": "socks5h://127.0.0.1:" + str(proxy_port), "https": "socks5h://127.0.0.1:" + str(proxy_port)}
@@ -1212,9 +1217,9 @@ def get_config_informationurl3(timeout=2):
             else:
                 print('不走代理')
                 reg = requests.get(url3, headers=headers, timeout=8).text
-            soup = BeautifulSoup(reg, 'html.parser')
+            # soup = BeautifulSoup(reg, 'html.parser')
             link_url3_successful = '连接3成功！'
-            print(link_url3_successful)
+            cmd_on_color.printGre(link_url3_successful)
             # print(soup)
             break
         except Exception as err:
@@ -1232,13 +1237,13 @@ def get_config_informationurl3(timeout=2):
     # print(data)
     # time.sleep(99)
     # print('soup479',soup)
-    codes = soup.find_all('code')
+    codes = reg.split()
     res_list = []
     for code in codes:
         # print('code482', code)
-        if 'ss://' in str(code) or 'trojan' in str(code):
+        if 'ss://' in str(code) :
             # print('code489',code)
-            res_list = code.text.strip().split()
+            res_list.append(code)
     # b = bytes(str(soup), encoding='utf-8')
     # b64 = base64.b64decode(b).decode().split('\n')
 
