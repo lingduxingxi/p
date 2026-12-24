@@ -35,16 +35,20 @@ from run_port_exe import run_exe
 # from GoflywayTools import check_proxy_connection
 
 logging.captureWarnings(True)  # 强制取消证书验证警告
-url6 = "https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt"
+url6 = "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/refs/heads/master/sub/sub_merge.txt"
+# url6 = ""
 
 
-url3 = "https://github.com/aiboboxx/v2rayfree"
-url8 = 'https://dgithub.xyz/aiboboxx/v2rayfree'
+# url3 = "https://github.com/aiboboxx/v2rayfree"
+# url8 = 'https://dgithub.xyz/aiboboxx/v2rayfree'
 
 url1_source = 'https://raw.githubusercontent.com/Huibq/TrojanLinks/master/links/ssr'
 url1 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/Huibq/TrojanLinks/master/links/ssr'
 url2_source = 'https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt'
 url2 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt'
+
+url33_source = 'https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt'  #综合
+url33 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt'
 
 type_ = os.path.basename(__file__).replace('.py', '')
 # open_Shadowsocks1 = os.getcwd() + fr'\{type_}\Shadowsocks1.exe'
@@ -846,6 +850,21 @@ def parse_ssr(ssr_url):
         }
 
 
+def clean_ssr_link(ssr_url: str) -> str:
+    """去掉 ssr:// 后面的非 Base64 尾巴（含 ---- 分隔符和中文）。"""
+    if not ssr_url.startswith('ssr://'):
+        return ssr_url
+
+    body = ssr_url[6:]
+
+    # 标准 Base64 字符集：A-Z a-z 0-9 + / =
+    # 遇到第一个非这些字符（包括 - 和中文）就截断
+    match = re.match(r'[A-Za-z0-9+/=]+', body)
+    clean_body = match.group(0) if match else ''
+
+    return 'ssr://' + clean_body
+
+
 
 def get_config_informationurl1(local_port):
     import base64
@@ -874,6 +893,117 @@ def get_config_informationurl1(local_port):
         "http": f"socks5h://127.0.0.1:{proxy_port}",
         "https": f"socks5h://127.0.0.1:{proxy_port}",
     }
+
+    # 本机 mihomo 核心实测支持旧版 chacha20（8 字节 nonce），
+    # 但外部 parse_ssr 的白名单未收录它。此处仅对该 cipher 做兜底解析，
+    # 保留 cipher 原值 chacha20，绝不改名成 chacha20-ietf（两者 nonce 格式不同）。
+    def parse_ssr_core_extra(ssr_url):
+        try:
+            encoded = re.sub(r"\s+", "", ssr_url.strip()[6:])
+            encoded = encoded.replace("-", "+").replace("_", "/")
+
+            if len(encoded) % 4 == 1:
+                raise ValueError("Base64 字符串长度无效，长度余数为 1")
+
+            decoded = base64.b64decode(
+                encoded + ("=" * ((-len(encoded)) % 4)),
+                validate=True
+            ).decode("utf-8-sig").strip()
+
+            if not decoded:
+                raise ValueError("外层 Base64 解码结果为空")
+
+            if "/?" in decoded:
+                server_part, query_part = decoded.split("/?", 1)
+            else:
+                server_part, query_part = decoded, ""
+
+            fields = server_part.strip().split(":")
+            if len(fields) < 6:
+                raise ValueError("SSR 主体字段不足")
+
+            server = fields[0].strip()
+            port_text = fields[1].strip()
+            protocol = fields[2].strip()
+            method = fields[3].strip()
+            obfs = fields[4].strip()
+            password_encoded = ":".join(fields[5:]).strip()
+
+            if not (server and port_text.isdigit() and protocol and method and obfs):
+                raise ValueError("SSR 主体字段为空或端口无效")
+
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError(f"端口号超出有效范围：{port}")
+
+            if method.lower() not in {"chacha20"}:
+                return None
+
+            def b64_text(value):
+                value = re.sub(r"\s+", "", str(value)).replace("-", "+").replace("_", "/")
+                if not value:
+                    return ""
+                if len(value) % 4 == 1:
+                    return str(value)
+                return base64.b64decode(
+                    value + ("=" * ((-len(value)) % 4)),
+                    validate=True
+                ).decode("utf-8-sig")
+
+            try:
+                password = b64_text(password_encoded).strip()
+            except (ValueError, UnicodeError, binascii.Error):
+                password = password_encoded
+
+            raw_params = {}
+            if query_part:
+                for key, value in parse_qsl(query_part, keep_blank_values=True):
+                    raw_params[key.strip().lower()] = value
+
+            def get_param(*names):
+                for name in names:
+                    key = name.lower()
+                    if key not in raw_params:
+                        continue
+                    value = unquote(raw_params[key]).strip()
+                    if not value or not re.fullmatch(r"[A-Za-z0-9+/=_-]+", value):
+                        return value
+                    try:
+                        decoded_param = b64_text(value)
+                        if decoded_param and all(
+                            ch.isprintable() or ch in "\r\n\t"
+                            for ch in decoded_param
+                        ):
+                            return decoded_param
+                    except (ValueError, UnicodeError, binascii.Error):
+                        pass
+                    return value
+                return ""
+
+            node = {
+                "name": f"{server}:{port}",
+                "type": "ssr",
+                "server": server,
+                "port": port,
+                "password": password,
+                "cipher": method,
+                "obfs": obfs,
+                "protocol": protocol,
+                "obfs-param": get_param("obfsparam", "obfs-param", "obfs_param"),
+                "protocol-param": get_param("protoparam", "protocol-param", "protocol_param"),
+            }
+
+            remarks = get_param("remarks", "remark", "name")
+            group = get_param("group")
+            if remarks:
+                node["remarks"] = remarks
+            if group:
+                node["group"] = group
+
+            return node
+
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {e}"}
 
     def fetch_subscription(url_candidates, label):
         """
@@ -1097,6 +1227,10 @@ def get_config_informationurl1(local_port):
     # 去重，同时保持原有顺序。
     ssr_links = list(dict.fromkeys(res_list))
 
+    print("+" * 18)
+    for congfig_ in (ssr_links):
+        print(congfig_)
+    print("+"*18)
     print("get_config_informationurl1_ssr_links626节点", len(ssr_links))
 
     # ---------------------------------------------------------
@@ -1107,11 +1241,25 @@ def get_config_informationurl1(local_port):
         try:
             node = parse_ssr(link)
 
-            if node  and "error" not in node:
+            # 核心支持旧版 chacha20，parse_ssr 白名单未收录时走兜底解析。
+            if (
+                isinstance(node, dict)
+                and str(node.get("error", "")).startswith("SSR 不支持的 cipher:")
+            ):
+                extra_node = parse_ssr_core_extra(link)
+                if extra_node and "error" not in extra_node:
+                    node = extra_node
+
+            if node and "error" not in node:
                 config_list.append(node)
             else:
                 config_err_list.append(link)
-                print(f"SSR 节点解析失败，第 {index} 条：{link[:80]}")
+                error_msg = (
+                    node.get("error", "未知错误")
+                    if isinstance(node, dict)
+                    else "无有效节点"
+                )
+                print(f"SSR 节点解析失败，第 {index} 条：{error_msg}｜{link[:80]}")
 
         except Exception as err:
             config_err_list.append(link)
@@ -1119,14 +1267,13 @@ def get_config_informationurl1(local_port):
 
     print(
         f"get_config_informationurl1："
-        f"1122成功解析 {len(config_list)}/{len(ssr_links)} 个 SSR 节点"
+        f"1122成功解析 {len(config_list)} 个 SSR 节点"
     )
 
     if config_err_list:
         print(f"无法解析的 SSR 节点数量：{len(config_err_list)}")
 
     return config_list
-
 
 
 def get_config_informationurl2(local_port):
@@ -1183,7 +1330,7 @@ def get_config_informationurl2(local_port):
             # print(sss[0:3])
             # if 'ssr:' in sss[0:3] :
         if 'ssr://' in reg:
-            # print('767ssr',reg)
+            # print('1329ssr',reg)
             res_list.append(reg)
     ssr_links = list(dict.fromkeys(res_list))
     # time.sleep(188)
@@ -1231,120 +1378,249 @@ def get_config_informationurl2(local_port):
 
 
 def get_config_informationurl3(local_port):
-    http = urllib3.PoolManager()
-    html = ''
-    soup = ''
+    import base64
+    import binascii
+
+    reg_list = []
+
     n = 0
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.26"}
     while True:
         print('使用连接3进行更新！')
         try:
 
-            proxy_port = '88'
-            # proxy_port = '10802'
-            # url3 = 'https://github.com/Alvin9999/new-pac/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7'
 
-            # rsp = http.request('GET', url3, timeout=28, headers=headers, proxies=proxies)
-            if 2 < n <= 6:
-                print('不走代理')
-                reg = requests.get(url8, headers=headers, timeout=8).text
-            elif 6 < n <= 8:
-                print('走代理……端口：' + proxy_port)
-                proxies = {"http": "socks5h://127.0.0.1:" + str(proxy_port), "https": "socks5h://127.0.0.1:" + str(proxy_port)}
-                reg = requests.get(url3, headers=headers, timeout=8, proxies=proxies).text
+            if n >= 8:
+                print('使用AI_all_auto代理88')
+                proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
+                try:
+                    reg = requests.get(url33_source, headers=headers,proxies=proxies, timeout=8).text
+                except:
+                    reg = requests.get(url33, headers=headers,proxies=proxies, timeout=8).text
             else:
-                print('不走代理')
-                reg = requests.get(url3, headers=headers, timeout=8).text
-            soup = BeautifulSoup(reg, 'html.parser')
-            link_url3_successful = '连接3成功！'
-            print(link_url3_successful)
-            # print(soup)
-            break
+                print('不使用代理')
+                try:
+                    reg = requests.get(url33, headers=headers, timeout=8).text
+                except:
+                    reg = requests.get(url33_source, headers=headers, timeout=8).text
+            # print(reg)
+            # soup = BeautifulSoup(reg, 'html.parser')
+            # reg_list.append(reg)
+            if 'DOCTYPE html' in reg:
+                pass
+            else:
+                reg_list = reg.split()
+                link_url2_successful = '连接2成功！'
+                print(link_url2_successful)
+                break
+
         except Exception as err:
             print(err)
             print('连接3错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n >= 8:
-            # os.system('python SS1_ip2.py')
+        if n >= 18:
             break
         n += 1
-
-    # data = html.data.decode()
-    # code = BeautifulSoup(data, 'html.parser')
-    # print(data)
-    # time.sleep(99)
-    # print('soup479',soup)
     res_list = []
-    if '<!DOCTYPE html>' in str(soup):
-        codes = soup.find_all('code')
+    # print('1367reg_list',reg_list)
+    for reg in reg_list:
+            # print(sss[0:3])
+            # if 'ssr:' in sss[0:3] :
+        if 'ssr://' in reg:
+            # print('767ssr',reg)
+            res_list.append(reg)
+    ssr_links = list(dict.fromkeys(res_list))
 
-        for code in codes:
-            # print('code482', code)
-            if 'ssr://' in str(code) :
-                print('code489',code)
-                res_list = code.text.strip().split('\n')
-                # print('res_list716',res_list)
-                break
-    else:
-        for code in soup.text.strip().split('\n'):
-            # print('code482', code)
-            if 'ssr://' in str(code) :
-                print('code489',code)
-                res_list.append(code)
-    # b = bytes(str(soup), encoding='utf-8')
-    # b64 = base64.b64decode(b).decode().split('\n')
+    def normalize_ssr_link(link):
+        """
+        将明文 SSR 链接转为标准 ssr://Base64 格式，再交给 parse_ssr 解析。
 
-    # print(b64)
-    # with open(os.getcwd() + r'\ss.txt', 'w+', encoding='utf-8') as f:
-    #     f.write('')
-    # with open(os.getcwd() + r'\ssr1.txt', 'w+', encoding='utf-8') as f:
-    #     f.write('')
-    # f.close()
-    # res_list = []
-    ss_txt_list = []
+        明文格式：ssr://server:port:protocol:method:obfs:password_b64/?params#fragment
+        标准格式：ssr://Base64(server:port:protocol:method:obfs:password_b64/?params)
+        """
+        link = link.strip().lstrip("\ufeff")
+        if "#" in link:
+            link = link.split("#", 1)[0].strip()
+        if not link.lower().startswith("ssr://"):
+            return link
 
-    # for i, sss in enumerate(b64):
-    #     # print(i)
-    #     # print(sss[0:3])
-    #     if 'ss:' in sss[0:3]:
-    #         # print(sss)
-    #         res_list.append(sss)
-    #         ss_txt_list.append('\n' + sss)
-    # with open(os.getcwd() + r'\ss.txt', 'w+', encoding='utf-8') as f:
-    #     f.write('\n' + sss)
-    # with open(os.getcwd() + r'\ssr1.txt', 'w+', encoding='utf-8') as f:
-    #     f.write('\n' + sss)
-    # f.close()
-    congfig_list = []
-    password = method = remarks = ''
-    # print('res_list518',res_list)
-    vpn_config_list = []
-    ssr_links = []
-    plugin = ''
-    res_list = list(dict.fromkeys(res_list))
-    for i, vpn_config in enumerate(res_list):
-        # print('vpn_config518', i,vpn_config)
-        if 'ssr://' in str(vpn_config) :
-            # 解析所有 SSR 链接
-            ssr_links.append(vpn_config)
-    # proxies = [parse_ssr(link) for link in ssr_links]
+        payload = link[6:].strip()
+        if "/?" in payload:
+            body, query = payload.split("/?", 1)
+        else:
+            body, query = payload, ""
+
+        # 标准 ssr://Base64(...) 的内容不含冒号；含冒号即为明文链接。
+        fields = body.split(":")
+        if ":" not in body or len(fields) < 6 or not fields[1].strip().isdigit():
+            return link
+
+        raw = body.strip() + ("/?" + query if query else "")
+        encoded = base64.urlsafe_b64encode(
+            raw.encode("utf-8")
+        ).decode("ascii").rstrip("=")
+        return "ssr://" + encoded
+
+    # 本机 mihomo 核心实测支持旧版 chacha20（8 字节 nonce），
+    # 但外部 parse_ssr 的白名单未收录它。此处仅对该 cipher 做兜底解析，
+    # 保留 cipher 原值 chacha20，绝不改名成 chacha20-ietf（两者 nonce 格式不同）。
+    def parse_ssr_core_extra(ssr_url):
+        try:
+            encoded = re.sub(r"\s+", "", ssr_url.strip()[6:])
+            encoded = encoded.replace("-", "+").replace("_", "/")
+
+            if len(encoded) % 4 == 1:
+                raise ValueError("Base64 字符串长度无效，长度余数为 1")
+
+            decoded = base64.b64decode(
+                encoded + ("=" * ((-len(encoded)) % 4)),
+                validate=True
+            ).decode("utf-8-sig").strip()
+
+            if not decoded:
+                raise ValueError("外层 Base64 解码结果为空")
+
+            if "/?" in decoded:
+                server_part, query_part = decoded.split("/?", 1)
+            else:
+                server_part, query_part = decoded, ""
+
+            fields = server_part.strip().split(":")
+            if len(fields) < 6:
+                raise ValueError("SSR 主体字段不足")
+
+            server = fields[0].strip()
+            port_text = fields[1].strip()
+            protocol = fields[2].strip()
+            method = fields[3].strip()
+            obfs = fields[4].strip()
+            password_encoded = ":".join(fields[5:]).strip()
+
+            if not (server and port_text.isdigit() and protocol and method and obfs):
+                raise ValueError("SSR 主体字段为空或端口无效")
+
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError(f"端口号超出有效范围：{port}")
+
+            if method.lower() not in {"chacha20"}:
+                return None
+
+            def b64_text(value):
+                value = re.sub(r"\s+", "", str(value)).replace("-", "+").replace("_", "/")
+                if not value:
+                    return ""
+                if len(value) % 4 == 1:
+                    return str(value)
+                return base64.b64decode(
+                    value + ("=" * ((-len(value)) % 4)),
+                    validate=True
+                ).decode("utf-8-sig")
+
+            try:
+                password = b64_text(password_encoded).strip()
+            except (ValueError, UnicodeError, binascii.Error):
+                password = password_encoded
+
+            raw_params = {}
+            if query_part:
+                for key, value in parse_qsl(query_part, keep_blank_values=True):
+                    raw_params[key.strip().lower()] = value
+
+            def get_param(*names):
+                for name in names:
+                    key = name.lower()
+                    if key not in raw_params:
+                        continue
+                    value = unquote(raw_params[key]).strip()
+                    if not value or not re.fullmatch(r"[A-Za-z0-9+/=_-]+", value):
+                        return value
+                    try:
+                        decoded_param = b64_text(value)
+                        if decoded_param and all(
+                            ch.isprintable() or ch in "\r\n\t"
+                            for ch in decoded_param
+                        ):
+                            return decoded_param
+                    except (ValueError, UnicodeError, binascii.Error):
+                        pass
+                    return value
+                return ""
+
+            node = {
+                "name": f"{server}:{port}",
+                "type": "ssr",
+                "server": server,
+                "port": port,
+                "password": password,
+                "cipher": method,
+                "obfs": obfs,
+                "protocol": protocol,
+                "obfs-param": get_param("obfsparam", "obfs-param", "obfs_param"),
+                "protocol-param": get_param("protoparam", "protocol-param", "protocol_param"),
+            }
+
+            remarks = get_param("remarks", "remark", "name")
+            group = get_param("group")
+            if remarks:
+                node["remarks"] = remarks
+            if group:
+                node["group"] = group
+
+            return node
+
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {e}"}
+
     proxies = []
     failed_proxies = []
-
+    seen_names = set()
+    # print('1413ssr_links',ssr_links)
     for link in ssr_links:
-        result = parse_ssr(link)
+        try:
+            standard_link = normalize_ssr_link(link)
+            result = parse_ssr(standard_link)
 
-        if "error" in result:
-            failed_proxies.append(result)
-            print(f"跳过节点：{result['error']}")
-        else:
-            proxies.append(result)
+            # 核心支持旧版 chacha20，parse_ssr 白名单未收录时走兜底解析。
+            if (
+                isinstance(result, dict)
+                and str(result.get("error", "")).startswith("SSR 不支持的 cipher:")
+            ):
+                extra_node = parse_ssr_core_extra(standard_link)
+                if extra_node and "error" not in extra_node:
+                    result = extra_node
+
+            if isinstance(result, dict) and "error" not in result:
+                # 核心不允许同名代理，重复 server:port 只保留第一条。
+                if result.get("name") in seen_names:
+                    print(f"跳过重名节点：{result.get('name')}")
+                    continue
+                seen_names.add(result.get("name"))
+                proxies.append(result)
+            else:
+                failed_proxies.append(result)
+                error_msg = (
+                    result.get("error", "未知错误")
+                    if isinstance(result, dict)
+                    else "无有效节点"
+                )
+                print(f"跳过节点：{error_msg}｜{link[:80]}")
+
+        except Exception as err:
+            failed_proxies.append({"error": str(err), "original": link})
+            print(f"跳过节点：{type(err).__name__}: {err}｜{link[:80]}")
 
     print(f"有效 SSR 节点：{len(proxies)} 个")
     print(f"已过滤节点：{len(failed_proxies)} 个")
-    print('get_config_informationurl3_ssr_links843节点', len(proxies))
+
+    print('1322get_config_informationurl3_ssr_links节点', len(proxies))
+    #get_config_informationurl2_ssr_links626节点 20
+    # cmd_on_color.printGre("配置文件已生成：clash_config_{type_}.yaml")
     return proxies
+
+    pass
+
 
 
 def get_config_informationurl(local_port):
