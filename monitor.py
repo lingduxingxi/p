@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 import json
 from collections import deque
@@ -292,11 +293,165 @@ def log_many(log_file, msgs):
         pass
 
 
+def build_restart_command(ctx):
+    """从最后一次快照还原目标 .py 的启动命令；拿不到则回退到默认命令。"""
+    program_name = ctx.get('program_name', '')
+    snap = ctx.get('last_snapshot')
+    if not isinstance(snap, dict) or not snap:
+        snap, _ = load_snapshot(ctx.get('state_file', ''))
+    if not isinstance(snap, dict):
+        snap = {}
+
+    cwd = snap.get('cwd')
+    if not isinstance(cwd, str) or not os.path.isdir(cwd):
+        cwd = os.getcwd()
+
+    cmdline = snap.get('cmdline')
+    if isinstance(cmdline, (list, tuple)) and cmdline:
+        cmd = [str(x) for x in cmdline]
+        exe_base = os.path.basename(cmd[0]).lower()
+        script_name = f"{program_name}.py".lower()
+        if 'python' in exe_base and any(
+            os.path.basename(str(x)).lower() == script_name for x in cmd[1:]
+        ):
+            return cmd, cwd
+
+    fallback = os.path.join(cwd, f"{program_name}.py")
+    if os.path.isfile(fallback):
+        return [sys.executable, fallback], cwd
+    return None, cwd
+
+
+def spawn_crash_dialog(log, ctx):
+    """立即以独立进程弹出崩溃提示窗（含【重启程序】按钮），不阻塞诊断报告。"""
+    try:
+        restart_cmd, cwd = build_restart_command(ctx)
+        code, code_err = read_exit_code(ctx.get('handle'))
+        if code_err:
+            code_text = code_err
+        else:
+            code_text = f"{code} (0x{code & 0xFFFFFFFF:08X}) - {exit_code_hint(code)}"
+
+        payload = {
+            'program_name': ctx.get('program_name', ''),
+            'pid': ctx.get('pid'),
+            'reason': ctx.get('reason') or '进程已退出',
+            'time': time.ctime(),
+            'exit_code': code_text,
+            'restart_cmd': restart_cmd,
+            'cwd': cwd,
+            'log_file': ctx.get('log_file', ''),
+        }
+        dialog_cmd = [
+            sys.executable,
+            os.path.abspath(__file__),
+            '--crash-dialog',
+            json.dumps(payload, ensure_ascii=False),
+        ]
+        creationflags = 0
+        if os.name == 'nt':
+            creationflags = (getattr(subprocess, 'DETACHED_PROCESS', 0)
+                             | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0))
+        subprocess.Popen(dialog_cmd, creationflags=creationflags)
+        log("已立即弹出崩溃提示窗（含【重启程序】按钮）")
+    except Exception as e:
+        log(f"崩溃提示窗启动失败: {e!r}")
+
+
+def run_crash_dialog(payload_json):
+    """独立弹窗进程入口：显示崩溃信息，提供【重启程序】按钮。"""
+    import tkinter as tk
+    from tkinter import messagebox
+
+    try:
+        info = json.loads(payload_json)
+    except Exception:
+        return
+
+    program_name = info.get('program_name', '') or '未知程序'
+    restart_cmd = info.get('restart_cmd')
+    cwd = info.get('cwd') or os.getcwd()
+
+    root = tk.Tk()
+    root.title(f"程序崩溃 - {program_name}.py")
+    root.geometry("580x320")
+    root.resizable(False, False)
+
+    def bring_to_front():
+        root.attributes('-topmost', True)
+        root.lift()
+        root.focus_force()
+
+    root.after(100, bring_to_front)
+    bring_to_front()
+
+    tk.Label(
+        root,
+        text=f"{program_name}.py 已退出 / 崩溃",
+        fg="#c00000",
+        font=("Microsoft YaHei UI", 14, "bold")
+    ).pack(anchor="w", padx=16, pady=(14, 6))
+
+    details = (
+        f"目标 PID: {info.get('pid')}\n"
+        f"检测时刻: {info.get('time')}\n"
+        f"触发原因: {info.get('reason')}\n"
+        f"退出码: {info.get('exit_code')}\n"
+        f"诊断日志: {info.get('log_file') or '无'}\n"
+    )
+    text = tk.Text(root, height=7, wrap="word", font=("Microsoft YaHei UI", 9))
+    text.insert("1.0", details)
+    text.configure(state="disabled")
+    text.pack(fill="both", expand=True, padx=16, pady=(0, 8))
+
+    btn_frame = tk.Frame(root)
+    btn_frame.pack(fill="x", padx=16, pady=(0, 14))
+
+    def on_restart():
+        if not restart_cmd:
+            messagebox.showerror(
+                "无法重启",
+                f"未找到 {program_name}.py 的启动命令，请手动启动。",
+                parent=root
+            )
+            return
+        try:
+            creationflags = 0
+            if os.name == 'nt':
+                creationflags = (getattr(subprocess, 'DETACHED_PROCESS', 0)
+                                 | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0))
+            proc = subprocess.Popen(restart_cmd, cwd=cwd, creationflags=creationflags)
+            messagebox.showinfo(
+                "已重启",
+                f"已重新启动 {program_name}.py\n新 PID: {proc.pid}",
+                parent=root
+            )
+            root.destroy()
+        except Exception as e:
+            messagebox.showerror("重启失败", repr(e), parent=root)
+
+    tk.Button(
+        btn_frame, text="重启程序", command=on_restart,
+        font=("Microsoft YaHei UI", 10, "bold"),
+        bg="#2e7d32", fg="white", activebackground="#388e3c",
+        width=14, height=2
+    ).pack(side="right", padx=(8, 0))
+    tk.Button(
+        btn_frame, text="关闭", command=root.destroy,
+        font=("Microsoft YaHei UI", 10), width=10, height=2
+    ).pack(side="right")
+
+    root.mainloop()
+
+
 def report_py_exit(log, ctx):
     """进程消失/异常时输出完整诊断报告（原有单行日志由此替代）。"""
     program_name = ctx['program_name']
     pid = ctx['pid']
     exe_name = ctx['exe_name']
+
+    # 崩溃第一时刻立即弹窗，不等待下方诊断报告与确认观察结束。
+    spawn_crash_dialog(log, ctx)
 
     log("=" * 72)
     log(f"===== {program_name}.py 进程退出/崩溃诊断报告 =====")
@@ -494,7 +649,10 @@ def monitor_process(pid, program_name, exe_name=None):
 
 
 if __name__ == "__main__":
-    import sys
+    if len(sys.argv) >= 3 and sys.argv[1] == '--crash-dialog':
+        run_crash_dialog(sys.argv[2])
+        sys.exit(0)
+
     if len(sys.argv) < 3:
         print("Usage: python monitor.py <PID> <ProgramName> [exe_name]")
         sys.exit(1)
