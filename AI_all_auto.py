@@ -82,6 +82,11 @@ if not isExists:
 object_name_output_log = os.path.join(object_name, f"{type_}_output_log")
 os.makedirs(object_name_output_log, exist_ok=True)
 
+object_name_output_log = os.path.join(object_name, f"valid_node_list")
+os.makedirs(object_name_output_log, exist_ok=True)
+
+
+
 # 定义文件夹路径
 folder_path = os.getcwd() + f'/python_name_pid'
 try:
