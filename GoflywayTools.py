@@ -24,7 +24,8 @@ from run_port_exe import run_exe
 url1 = "https://alvin9999.com/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 url3 = "https://github.com/Alvin9999-max/fanqiang/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-
+# url3 = "https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
+# url13 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
 goflyway_exe = 'goflyway.exe'
 pid = os.getpid()  # 当前进程的PID
 type_ = os.path.basename(__file__).replace('.py', '')
