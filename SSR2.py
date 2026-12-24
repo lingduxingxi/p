@@ -40,7 +40,8 @@ logging.captureWarnings(True)  # 强制取消证书验证警告
 # url3 = "https://gitlab.com/zhifan999/fq/-/wikis/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 # # url3 = "https://s3.us-west-2.amazonaws.com/zhifan2/ss.html"#备用
 
-url3 = "https://s3.dualstack.us-west-2.amazonaws.com/zhifan2/ss.html"
+url3 = "https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
+url13 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
 # url2 = "https://tr3.freeair888.club/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"
 url1 = "https://alvin9999.com/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7/"  #github.com的镜像
 url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
@@ -56,6 +57,12 @@ url22 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/cbusifab
 url33_source = 'https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/servers/ssr_servers.txt'  #综合
 url33 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/servers/ssr_servers.txt'
 
+headers = {"accept": "text/fragment+html", "accept-encoding": "gzip, deflate", "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6", "cache-control": "no-cache",
+           "cookie": "_octo=GH1.1.1758989851.1648175506; logged_in=no; _device_id=b40a09d7ac237ca5865586e568e48c37; _gh_sess=PEtZgdLYYIZ%2FLPlo9ttBoDAonIJ%2B1rR3OdNKLczOAEFCTmiVXUm7dwJl6PtLuDGNWGD572PnqCw%2BN7mr3IMKNh79dnMVnjRoW6%2BBXEJHAHLNT4d7bAJ6TixdZqzi7DPIEQvZbkTd8NcXQ4zwWt62IcXBzPIoZjQvF4lwkRaTR5bL3khjZsiJWWMAqo5yg93b%2BPvWUvbpk2G1u8HcBATJoG8J2yQChArcPy42g6RZjWcz6y6fxnE%2Fo7LqOnhRPcibtRMdzbqjPF%2BozCglBof3cg%3D%3D--jrVlTPQrlvBbGQNx--76eLAMtsJL8KZIqufSYcuQ%3D%3D; tz=Asia%2FShanghai",
+           "pragma": "no-cache", "referer": "https://github.com/Alvin9999/new-pac/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",
+           "sec-ch-ua": "\" Not A;Brand\";v=\"99\", \"Chromium\";v=\"101\", \"Microsoft Edge\";v=\"101\"", "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": "\"Windows\"", "sec-fetch-dest": "empty",
+           "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin",
+           "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.54 Safari/537.36 Edg/101.0.1210.39", "x-requested-with": "XMLHttpRequest"}
 
 type_ = os.path.basename(__file__).replace('.py', '')
 # open_Shadowsocks1 = os.getcwd() + fr'\{type_}\Shadowsocks1.exe'
@@ -996,12 +1003,7 @@ def get_config_informationurl(local_port):
     link_url2_successful = ''
     link_url3_successful = ''
     n = 0
-    headers = {"accept": "text/fragment+html", "accept-encoding": "gzip, deflate", "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6", "cache-control": "no-cache",
-               "cookie": "_octo=GH1.1.1758989851.1648175506; logged_in=no; _device_id=b40a09d7ac237ca5865586e568e48c37; _gh_sess=PEtZgdLYYIZ%2FLPlo9ttBoDAonIJ%2B1rR3OdNKLczOAEFCTmiVXUm7dwJl6PtLuDGNWGD572PnqCw%2BN7mr3IMKNh79dnMVnjRoW6%2BBXEJHAHLNT4d7bAJ6TixdZqzi7DPIEQvZbkTd8NcXQ4zwWt62IcXBzPIoZjQvF4lwkRaTR5bL3khjZsiJWWMAqo5yg93b%2BPvWUvbpk2G1u8HcBATJoG8J2yQChArcPy42g6RZjWcz6y6fxnE%2Fo7LqOnhRPcibtRMdzbqjPF%2BozCglBof3cg%3D%3D--jrVlTPQrlvBbGQNx--76eLAMtsJL8KZIqufSYcuQ%3D%3D; tz=Asia%2FShanghai",
-               "pragma": "no-cache", "referer": "https://github.com/Alvin9999/new-pac/wiki/Goflyway%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",
-               "sec-ch-ua": "\" Not A;Brand\";v=\"99\", \"Chromium\";v=\"101\", \"Microsoft Edge\";v=\"101\"", "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": "\"Windows\"", "sec-fetch-dest": "empty",
-               "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin",
-               "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.54 Safari/537.36 Edg/101.0.1210.39", "x-requested-with": "XMLHttpRequest"}
+
     # for proxy_ports in proxy_port_list:
     #     # if int(proxy_port) == proxy_ports :#指定代理
     #     # print('走代理,IP:', proxy_ports)
@@ -1124,35 +1126,32 @@ def get_config_informationurl(local_port):
                         webpage = requests.get(url3, headers=headers, timeout=8, proxies=proxies)
                     else:
                         print('不使用代理')
-                        webpage = requests.get(url3, headers=headers, timeout=8)
+                        try:
+                            webpage = requests.get(url3, headers=headers, timeout=8)
+                        except:
+                            webpage = requests.get(url13, headers=headers, timeout=8)
 
                     link_url3_successful = '连接3成功！'
                     print('1131link_url3_successful',link_url3_successful)
                     # print(webpage)
                     # 读取页面内容
                     # html = webpage.read()
-                    html = webpage.content
-                    with open(os.getcwd() + fr'\url3_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
-                        f.write(f'{html}')
+                    html = webpage.text
+                    # with open(os.getcwd() + fr'\url3_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
+                    #     f.write(f'{html}')
                     # print(html)
                     # 解析成文档对象
                     print('解析成文档对象508')
                     # soup = BeautifulSoup(html, 'html.parser')  # 文档对象
-                    code = BeautifulSoup(html, 'html.parser')
+                    # code = BeautifulSoup(html, 'html.parser')
                     # p_list = code.find_all('p')
-                    p_list = code.find_all('pre')
+                    p_list = html.split()
 
                     err = ''
                     # with open(os.getcwd() + r'\ssr.txt', 'w', encoding='utf-8') as f:
                     #     f.write('')
-                    for p in p_list:
-
-                        if 'ssr://' in str(p):
-                            # print(p)
-                            # with open(os.getcwd() + r'\ssr.txt', 'a', encoding='utf-8') as f:
-                            #     f.write('\n' + p.text)
-                            # f.close()
-                            ssr = p.text
+                    for ssr in p_list:
+                        if 'ssr://' in str(ssr):
                             res_list.append(ssr)
                             print('ssr489', ssr)
                     break
@@ -1348,7 +1347,7 @@ def get_config_informationurl3(local_port):
         try:
 
 
-            if n >= 2:
+            if n >= 8:
                 print('使用AI_all_auto代理88')
                 proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                 try:
@@ -1377,7 +1376,7 @@ def get_config_informationurl3(local_port):
             print('连接3错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n >= 8:
+        if n >= 18:
             break
         n += 1
     res_list = []
@@ -1870,4 +1869,4 @@ if __name__ == "__main__":
     main_proxy_log()
     # get_config_informationurl(10806)
     # get_config_informationurl3(10806)
-    # print(parse_ssr('ssr://MjAwMTpiYzg6MTIwMzoxMDY6OjMwMTo2MDA2NjphdXRoX2NoYWluX2E6Y2hhY2hhMjAtaWV0Zjp0bHMxLjJfdGlja2V0X2F1dGg6Wkc5dVozUmhhWGRoYm1jdVkyOXQvP29iZnNwYXJhbT0mcmVtYXJrcz1VMU5TNklxQzU0SzVMV2x3ZGpZ'))
+
