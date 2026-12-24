@@ -50,21 +50,23 @@ today = time.strftime('%Y%m%d', time.localtime())
 # url11 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/configs/trojan.txt' #
 
 
-url3 = "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-url1 = "https://alvin9999.com//v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  # github.com镜像
+
+# url3 = "https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
+# url13 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
+# url2 = "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
+# url1 = "https://alvin9999.com//v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"  # github.com镜像
 
 
 url11_list = [
     'https://alvin9999.com/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
     'https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
-    'https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7',
+    'https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt',
 
 ]
 url11_source_list = [
-    "https://alvin9999.com/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以  只有9个
-    "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以  但仅仅2个    66个
-    "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",  # 可以 但仅仅2个  32个节点
+    "https://alvin9999.com/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",
+    "https://github.com/Alvin9999-max/fanqiang/wiki/v2ray%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7",
+    "https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt",
 
 ]
 
@@ -413,130 +415,6 @@ def get_ss(ss_url=f'https://v2rayse.com/fs/public/{today}/kdfbypk.txt'):
         return base64_backup
 
 
-def get_config_informationurl1_old(local_port):
-
-    print(f'更新{type_}中，请耐心等待............')
-    node_links = []
-    rsp = ''
-    link_url1_successful = ''
-    link_url2_successful = ''
-    link_url3_successful = ''
-    n = 0
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.26"}
-    http = urllib3.PoolManager()
-    while True:
-        print('使用连接1进行更新！')
-        try:
-            # req = urllib.request.Request(url1)
-            # webpage = urllib.request.urlopen(req)
-            # rsp = http.request('GET', url1, timeout=8, headers=headers)
-
-            # print(webpage)
-            # 读取页面内容
-            # html = rsp.data.decode()
-            html = requests.get(url1, headers=headers, timeout=8).text
-            link_url1_successful = '连接1成功！'
-            cmd_on_color.printGre(f'439link_url1_successful:{link_url1_successful}')
-            print("440html",html)
-            soup = BeautifulSoup(html, 'html.parser')
-            # links = re.findall(r'vless://[^\s`"]+', str(html))
-            # node_links = []
-            for pre in soup.find_all("pre"):
-                print("212pre",pre.text)
-                node_links.append(pre.text)
-            # links = re.findall(r'bash\\r\\n[^\s`"]+', str(html))
-            # congfig_list = []
-            # print('links208',links)
-            plugin = ''
-            # 去掉末尾空白和 \r\n
-            # node_links = [item.rstrip('\\\\r\\\\n').replace('bash\\r\\n','') for item in links]
-            # print(html)
-
-            break
-
-        except Exception as err:
-            print(err)
-            print('连接1错误，2秒后重试！')
-            time.sleep(2)
-        # print(n)
-        if n > 8:
-            break
-        n += 1
-    if link_url1_successful != '连接1成功！':
-        n = 0
-        print('连接1失败，开始使用连接2更新！')
-        while True:
-            try:
-                # req = urllib.request.Request(url2)
-                # webpage = urllib.request.urlopen(req)
-                # rsp = http.request('GET', url2, timeout=8, headers=headers)
-
-                # print(webpage)
-                # 读取页面内容
-                # html = rsp.data.decode()
-                html = requests.get(url1, headers=headers, timeout=8).text
-                link_url2_successful = '连接2成功！'
-                print(link_url2_successful)
-                # print(html)
-                # 解析成文档对象
-                soup = BeautifulSoup(html, 'html.parser')  # 文档对象
-                # for i, k in enumerate(soup.find_all('p')):
-                for i, k in enumerate(soup.find_all('pre')):
-                    if '://' in str(k):
-                        node_links.append(k.text)
-
-                break
-
-            except Exception as err:
-                print('连接2错误，2秒后重试！')
-                time.sleep(2)
-            if n >= 8:
-                break
-            n += 1
-        if link_url2_successful != '连接2成功！':
-            n = 0
-            print('连接12都失败，开始使用连接3更新！')
-            while True:
-                try:
-                    # req = urllib.request.Request(url3)
-                    # webpage = urllib.request.urlopen(req)
-                    # rsp = http.request('GET', url3, timeout=8, headers=headers)
-                    # link_url3_successful = '连接3成功！'
-                    # print(link_url3_successful)
-                    # print(webpage)
-                    # 读取页面内容
-                    # html = rsp.data.decode()
-                    html = requests.get(url1, headers=headers, timeout=8).text
-                    link_url2_successful = '连接3成功！'
-                    print(link_url2_successful)
-                    # print(html)
-                    # 解析成文档对象
-                    soup = BeautifulSoup(html, 'html.parser')  # 文档对象
-                    # for i, k in enumerate(soup.find_all('p')):
-                    for i, k in enumerate(soup.find_all('pre')):
-                        print('k272',k)
-                        if '://' in str(k):
-                            node_links.append(k.text)
-
-                    break
-
-                except Exception as err:
-                    print('连接3错误，2秒后重试！')
-                    time.sleep(2)
-                if n >= 8:
-                    break
-                n += 1
-            if link_url3_successful != '连接3成功！':
-                cmd_on_color.printRed('连接123都失败，请使用其它代理！')
-            else:
-                print('连接成功，准备更新！')
-        else:
-            print('连接成功，准备更新！')
-    else:
-        print('连接成功，准备更新！')
-
-    print(f'get_config_informationurl1共有节点数目为：{len(node_links)}')
-    return node_links
 
 
 def get_config_informationurl1(local_port=10999):
@@ -597,6 +475,15 @@ def get_config_informationurl1(local_port=10999):
                     # print('re598',reg)
                     with open(os.getcwd() + fr'\url1_{type_}_{local_port}.html', 'w', encoding='utf-8') as f:
                         f.write(f'{reg}')
+                    if '.txt' in url1:
+                        node_links = []
+                        for node_link in reg.split():
+                            if 'ssr://' not in node_link and 'ss://' not in node_link:
+                                node_links.append(node_link)
+                        node_links = list(dict.fromkeys(node_links))
+                        print(f'480get_config_informationurl1共有节点数目为：{len(node_links)}')
+                        return node_links
+
                     soup = BeautifulSoup(reg, 'html.parser')
                     # print('soup1192',soup)
 
@@ -661,7 +548,7 @@ def get_config_informationurl1(local_port=10999):
             node_links.append(k.text)
 
     node_links = list(dict.fromkeys(node_links))
-    print(f'get_config_informationurl1共有节点数目为：{len(node_links)}')
+    print(f'542get_config_informationurl1共有节点数目为：{len(node_links)}')
     return node_links
 
 
@@ -708,7 +595,7 @@ def get_config_informationurl2(local_port=10999):
                             reg = requests.get(url2, headers=headers, timeout=8, proxies=proxies).text
 
                     else:
-                        print('不使用代理')
+                        print('711不使用代理')
                         try:
                             reg = requests.get(url2, headers=headers, timeout=8).text
                         except:
@@ -813,7 +700,12 @@ def get_config_informationurl(local_port):
         # if i==3 :break #测试
         cmd_on_color.printMag(f"++++++++++++++++++++++++++处理节点进度{i + 1}/{len(node_link_list)}++++++++++++++++++++++++++")
         # cmd_on_color.printCya(f"开始处理的第{i+1}个节点b64全部信息为：{link}")
-        node = parse_node(link)
+        try:
+            node = parse_node(link)
+        except Exception as parse_error:
+            print(f"解析节点失败，跳过该链接: {parse_error}")
+            link_err_list.append(link)
+            continue
         if node:
             # 根据协议生成 Xray 或 sing-box 原生配置
             try:
@@ -916,9 +808,9 @@ def get_config_informationurl(local_port):
 
     # 步骤2: 按值排序（升序）
     valid_node_list_sorted_data = sorted(indexed_data, key=lambda x: float(x[1]), reverse=True)
-    with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'w+', encoding='utf-8') as f:
+    with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'w+', encoding='utf-8') as f:
         f.write(f'{valid_node_list_sorted_data}')
-    with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'w+', encoding='utf-8') as f:
+    with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'w+', encoding='utf-8') as f:
         f.write(f'{valid_node_list}')
 
     # 步骤3: 输出排序后的序号和对应值
@@ -1084,7 +976,7 @@ def start_exe(local_port, run_type='单独', err_node_number=1, show_notificatio
     state = f'不可以上网'
     # node_int = 8
     try:
-        with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+        with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
             valid_node_list = eval(f.read())
         node_int = len(valid_node_list)
     except:
@@ -1126,9 +1018,9 @@ def start_exe(local_port, run_type='单独', err_node_number=1, show_notificatio
                         else:
                             kill_exe(exe_name)
                         try:
-                            with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
+                            with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
                                 valid_node_list_sorted_data = eval(f.read())
-                            with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                            with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                                 valid_node_list = eval(f.read())
 
                             for new_idx, (old_idx, value) in enumerate(valid_node_list_sorted_data, start=1):
@@ -1191,12 +1083,16 @@ def main_proxy(local_port=10999):
     n = 0
 
     try:
-        with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+        # print(f'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt')
+        with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
             valid_node_list = eval(f.read())
         node_index = len(valid_node_list)
+        print('1090node_index',node_index)
     except:
         node_index = 0
+    print('1093node_index', node_index)
     if node_index == 0:  # 无有效节点  需要更新
+        cmd_on_color.printRed("1092无有效节点  需要更新")
         very_good_config = get_config_informationurl(local_port)
         if very_good_config and very_good_config != -1:
             # 保存到文件
@@ -1213,22 +1109,31 @@ def main_proxy(local_port=10999):
         print(f'575开始杀死进程{exe_name}')
         kill_all_proxy_cores()  # exe_name, exe_name_path, object_name
         try:
-            with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+            with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                 valid_node_list = eval(f.read())
             node_index = len(valid_node_list)
         except:
             node_index = 0
     else:
+        cmd_on_color.printGre("1118有效节点")
         kill_all_proxy_cores()
+
         while True:
             try:
-                with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
+                # print('读取_valid_node_list_sorted_data.txt')
+                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
                     valid_node_list_sorted_data = eval(f.read())
-                with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                     valid_node_list = eval(f.read())
                 break
-            except:
+            except Exception as err:
+                cmd_on_color.printRed(f"读取_valid_node_list_sorted_data.txt报错：{err}")
                 very_good_config = get_config_informationurl(local_port)
+        # print('1129valid_node_list_sorted_data',valid_node_list_sorted_data)
+        if len(valid_node_list_sorted_data) == 0:
+            cmd_on_color.printRed(f"{len(valid_node_list_sorted_data)}个节点===1126")
+        else:
+            cmd_on_color.printGre(f"{len(valid_node_list_sorted_data)}个节点===1128")
         for new_idx, (old_idx, value) in enumerate(valid_node_list_sorted_data, start=1):
             # if new_idx == i + 2:
             # print(f"{new_idx}\t\t{max_index}\t\t{max_value}")
@@ -1257,7 +1162,7 @@ def main_proxy(local_port=10999):
         try:
             # 新增修复代码
             try:
-                with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                     valid_node_list = eval(f.read())
                 node_index = len(valid_node_list)
             except:
@@ -1283,9 +1188,9 @@ def main_proxy(local_port=10999):
                         kill_all_proxy_cores()
                         while True:
                             try:
-                                with open(fr'{object_name_output_log}/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
+                                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list_sorted_data.txt', 'r+', encoding='utf-8') as f:
                                     valid_node_list_sorted_data = eval(f.read())
-                                with open(fr'{object_name_output_log}/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
+                                with open(fr'{os.getcwd()}/valid_node_list/{type_}_valid_node_list.txt', 'r+', encoding='utf-8') as f:
                                     valid_node_list = eval(f.read())
                                 break
                             except:
@@ -2230,12 +2135,18 @@ def is_candidate_node_link(link):
     scheme = get_node_scheme(link)
     if not scheme:
         return False
+    normalized = normalize_node_link(link)
+    # 过滤 Cloudflare 邮箱保护文本等伪装成节点链接的垃圾内容，例如 [email\xa0protected]
+    lower_norm = normalized.lower()
+    if "email\xa0protected" in lower_norm or "email protected" in lower_norm or "[email" in lower_norm:
+        return False
+    try:
+        parsed = urlsplit(normalized)
+    except ValueError:
+        # 含非法方括号主机（Python 3.12 会按 IPv6 字面量校验并抛 ValueError）
+        return False
     if scheme in ("http", "https"):
-        try:
-            parsed = urlsplit(normalize_node_link(link))
-            return bool(parsed.hostname and parsed.port is not None)
-        except ValueError:
-            return False
+        return bool(parsed.hostname and parsed.port is not None)
     return True
 
 
@@ -2305,8 +2216,13 @@ def parse_node(link):
     core = get_node_core(link)
     if core == "sing-box":
         # 保留原始分享链接，稍后按 sing-box 原生 JSON 格式生成配置。
+        try:
+            fragment = unquote(urlparse(link).fragment or "")
+        except ValueError as exc:
+            print(f"跳过格式错误的节点链接: {link[:80]} ({exc})")
+            return None
         return {"_core": "sing-box", "_link": link, "protocol": scheme,
-                "tag": unquote(urlparse(link).fragment or f"{scheme}_node")}
+                "tag": fragment or f"{scheme}_node"}
     if core == "unsupported":
         print(f"当前双核心组合暂不支持 {scheme} 协议，跳过: {link[:100]}")
         return None
@@ -2506,6 +2422,6 @@ if __name__ == "__main__":
     # main_proxy()
 
     main_proxy_log()
-    get_config_informationurl1(10999)
+    # get_config_informationurl1(10999)
     # get_config_informationurl2(10999)
 
