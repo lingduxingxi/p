@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: UTF-8 -*-
-# import json
+import json
 import re
 import subprocess
 import threading
@@ -38,6 +38,9 @@ EXCLUDED_METHODS = {
     'chacha20',
     '2022-blake3-aes-128-gcm',
 }
+# 单份配置最多保留多少个去重后的节点，避免 sslocal balancer 一次探测几千个死节点
+# 设为 0 表示不限制数量（仍会去重并过滤非法地址）
+MAX_SS2_SERVERS = 400
 def watchdog():
     global last_loop_time  # 添加这一行，声明使用全局变量
     while True:
@@ -66,11 +69,13 @@ threading.Thread(target=watchdog, daemon=True).start()
 logging.captureWarnings(True)  # 强制取消证书验证警告
 
 url2_list = [
-    "https://ghfile.geekertao.top/https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ss_configs.txt",
+    "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/free-nodes-sub/refs/heads/main/data/sub.txt",
+    "https://ghfile.geekertao.top/https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt",
 ]
 
 url2_source_list = [
-    "https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ss_configs.txt",
+    "https://raw.githubusercontent.com/wenxig/free-nodes-sub/refs/heads/main/data/sub.txt",
+    "https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt",
 ]
 
 # url2 = "https://cdn.jsdelivr.net/gh/Alvin9999/pac2@latest/SS-Kcptun/ssconfig.txt"
@@ -873,8 +878,8 @@ def url22_get_ss_list(headers,url22,url22_source,day):
     while True:
         print(f'使用连接{url22}进行解析！')
         try:
-            if n22 > 2:
-                print('使用AI_all_auto代理88')
+            if n22 > 8:
+                print('877使用AI_all_auto代理88')
                 proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                 soup = requests.get(url22_source, headers=headers, timeout=8, proxies=proxies).text.rstrip().replace("<br/>","\n")
             else:
@@ -894,7 +899,7 @@ def url22_get_ss_list(headers,url22,url22_source,day):
             print(f'连接{url22}错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n22 >= 8:
+        if n22 >= 18:
             break
         n22 += 1
     # print('soup1361',soup)
@@ -1016,15 +1021,15 @@ def get_config_informationurl1(timeout=2):
 '''
             else:
                 plugin = ''
-            print("-" * 50)
+            # print("-" * 50)
         else:
             method = ''
             password = ''
             server = ''
             server_port = ''
             remarks = ''
-            print(f"无法解析URL: {vpn_config}")
-            print("-" * 50)
+            # print(f"无法解析URL: {vpn_config}")
+            # print("-" * 50)
         # print(server, server_port, password, method,remarks)
         congfig_ = '''
     "server": "{0}",
@@ -1134,11 +1139,11 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
             server_port = result['port']
             remarks = result['remark'].rstrip()
 
-            print("1146加密方法:", result['method'])
-            print("密码:", result['password'])
-            print("服务器:", result['server'])
-            print("端口:", result['port'])
-            print("备注:", result['remark'])
+            # print("1146加密方法:", result['method'])
+            # print("密码:", result['password'])
+            # print("服务器:", result['server'])
+            # print("端口:", result['port'])
+            # print("备注:", result['remark'])
             if 'remark_info' in result:
                 print("\n备注解析:")
                 if 'prefix' in result['remark_info']:
@@ -1160,15 +1165,15 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
         '''
             else:
                 plugin = ''
-            print("-" * 50)
+            # print("-" * 50)
         else:
             method = ''
             password = ''
             server = ''
             server_port = ''
             remarks = ''
-            print(f"无法解析URL: {vpn_config}")
-            print("-" * 50)
+            # print(f"无法解析URL: {vpn_config}")
+            # print("-" * 50)
         # print(server, server_port, password, method,remarks)
         if server != '':
             congfig_ = '''
@@ -1316,15 +1321,15 @@ def get_config_informationurl3(timeout=2):
                     '''
                 else:
                     plugin = ''
-                print("-" * 50)
+                # print("-" * 50)
             else:
                 method = ''
                 password = ''
                 server = ''
                 server_port = ''
                 remarks = ''
-                print(f"无法解析URL: {vpn_config}")
-                print("-" * 50)
+                # print(f"无法解析URL: {vpn_config}")
+                # print("-" * 50)
             # # ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTo2NzMyYzRiNC0yZTAwLTQyOGQtYWZjZi1jMzRhODM5NGUxMTY@nn.auozzjs.lol:40724#%E5%89%A9%E4%BD%99%E6%B5%81%E9%87%8F%EF%BC%9A63.68%20GB
             # # if 'type: ss' in vpn_config :
             # #     print(vpn_config)
@@ -1487,7 +1492,32 @@ def get_config(configs, local_port=10802):
 }    
 '''
     config = config_head + config_core + config_tail.replace('88', str(local_port))
-    return config
+    # 规范化：去重、过滤明显非法 IPv4 地址、限量，避免 balancer 对几千个失效节点反复做 5 秒探测
+    try:
+        cfg = json.loads(config)
+        raw_servers = cfg.get("servers", [])
+        seen = set()
+        cleaned = []
+        for s in raw_servers:
+            server = str(s.get("server", "")).strip()
+            if not server or server in seen:
+                continue
+            # 纯数字点分地址按 IPv4 校验，每段必须在 0-255；域名保持原样
+            if re.fullmatch(r'\d+(?:\.\d+){3}', server):
+                if any(int(part) > 255 for part in server.split('.')):
+                    continue
+            seen.add(server)
+            cleaned.append(s)
+        removed = len(raw_servers) - len(cleaned)
+        if MAX_SS2_SERVERS > 0 and len(cleaned) > MAX_SS2_SERVERS:
+            cleaned = cleaned[:MAX_SS2_SERVERS]
+        cfg["servers"] = cleaned
+        cfg["local_port"] = int(local_port)
+        print(f'get_config: 去重/过滤非法地址移除 {removed} 条，保留 {len(cleaned)} 条节点（上限 {MAX_SS2_SERVERS}）')
+        return json.dumps(cfg, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f'get_config 规范化失败，回退原始配置: {e}')
+        return config
 
 
 def get_config_old(configs, local_port=10802):
@@ -1552,12 +1582,12 @@ def get_config_old(configs, local_port=10802):
 
 
 def main_proxy(local_port=10802):
-    download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port{local_port}.json", f"{type_}_configs_port{local_port}.json")
-    download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port88.json", f"{type_}_configs_port88.json")
+    # download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port{local_port}.json", f"{type_}_configs_port{local_port}.json")
+    # download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port88.json", f"{type_}_configs_port88.json")
     time.sleep(2)
 
-    # 启动监控进程
-    subprocess.Popen([sys.executable, "monitor.py", str(pid), f"{type_}"])
+    # 启动监控进程（第 4 个参数传入实际核心进程名，避免 monitor 一直监视错误进程名）
+    subprocess.Popen([sys.executable, "monitor.py", str(pid), f"{type_}", exe_name])
     kill_exe()
     cmd_on_color.printCya(f'++++++++++++++++++++++++++++++++启动{type_}中，请耐心等待............++++++++++++++++++++++++++++++++')
     n=0
@@ -1570,9 +1600,8 @@ def main_proxy(local_port=10802):
                 if n <=2:
                     show_notification(f"端口 {local_port} 链接错误！准备更新配置", f"不可以上网！【第{n+1}次检测)】", "error")
                 print(f'{n}==代理错误，疑似代理或IP配置有错误？开始重新获取最新IP配置=={type_}')
-                if n < 8:
-                # if n >= 8:
-                    config = get_config_informationurl()
+                if n > 8:
+                    config = get_config_informationurl()  #本地网络需要开启 IPv6 支持。
                 else:
                     congfig_list2 = []
                     try:
@@ -1594,11 +1623,21 @@ def main_proxy(local_port=10802):
                         # print('configs722',configs)
                         config = get_config(configs, local_port)
                 if config:
-                    with open(object_name + fr'\{type_}_configs_port{local_port}.json', 'w+', encoding='utf-8') as f:
-                        f.write(config.replace('88', str(local_port)))
-
-                    with open(object_name + fr'\{type_}_configs_port88.json', 'w+', encoding='utf-8') as f:
-                        f.write(config.replace(str(local_port), '88'))
+                    # 只改 local_port 字段，禁止整份 JSON 全局替换 '88'（会改坏节点 IP/端口/密码）
+                    try:
+                        cfg = json.loads(config)
+                        cfg["local_port"] = int(local_port)
+                        with open(object_name + fr'\{type_}_configs_port{local_port}.json', 'w+', encoding='utf-8') as f:
+                            json.dump(cfg, f, ensure_ascii=False, indent=2)
+                        cfg["local_port"] = 88
+                        with open(object_name + fr'\{type_}_configs_port88.json', 'w+', encoding='utf-8') as f:
+                            json.dump(cfg, f, ensure_ascii=False, indent=2)
+                    except Exception as e:
+                        print(f'写入SS2配置失败，回退原方式: {e}')
+                        with open(object_name + fr'\{type_}_configs_port{local_port}.json', 'w+', encoding='utf-8') as f:
+                            f.write(config.replace('88', str(local_port)))
+                        with open(object_name + fr'\{type_}_configs_port88.json', 'w+', encoding='utf-8') as f:
+                            f.write(config.replace(str(local_port), '88'))
                     # time.sleep(2)
                     # upload(f"{type_}_configs_port{local_port}.json")
                     # upload(f"{type_}_configs_port88.json")
@@ -1683,21 +1722,12 @@ def main_proxy_log():
 if __name__ == "__main__":
     # os.system("taskkill /F /IM sslocal.exe")
     # main_proxy()
-
     main_proxy_log()
-    # start_exe()
-    # sslocal1.exe -s "195.154.54.171:13355" -k "dongtaiwang.com" -b "127.0.0.1:10802" -m "aes-256-gcm"
-    # sslocal1.exe -c configs.json
-    # D:\客户端集合代理\SS2\sslocal1.exe -c D:\客户端集合代理\SS2\configs.json
 
     # get_config_informationurl1()
     # get_config_informationurl2()
     # get_config_informationurl3()
     # get_config_informationurl()
 
-    # print(parse_ss_url('ss://eyJhZGQiOiI5My4xMTQuOTguNzkiLCJhaWQiOiIwIiwiYWxwbiI6ImgyLGh0dHAvMS4xIiwiZnAiOiJjaHJvbWUiLCJob3N0IjoiIiwiaWQiOiI2YTM4MjgzOS1kNGQ0LTRlNWEtYTA2MS0zMjhiNzRlZTlhZGEiLCJpbnNlY3VyZSI6IjAiLCJuZXQiOiJ0Y3AiLCJwYXRoIjoiIiwicGNzIjoiIiwicG9ydCI6IjIwODMiLCJwcyI6InQubWUvbXRtdnBuIiwic2N5IjoiYXV0byIsInNuaSI6ImFkc2xuZGlmNjNmNC5kb3A2NjYuY29tIiwidGxzIjoidGxzIiwidHlwZSI6Im5vbmUiLCJ2IjoiMiIsInZjbiI6IiJ9bix1fXU-Nt62NXc@fast.jkerm.com:443#%F0%9F%87%BA%F0%9F%87%B8%20United%20States%20-%20Unknown%20%7C%20fast.jkerm.com%3A443%202'))
-
-    # print(extract_and_decode_plugin_params('?plugin=v2ray-plugin%3Bmode%3Dwebsocket%3Bmux%3D8%3Bpath%3D%2Futvbnrzejpmt%3Bhost%3Dhkkh11v1.xpmc.cc%3Btls'))
-    # print(extract_and_decode_plugin_params('?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3D202505081193439-ADTUVtshPJ.download.microsoft.com'))
 
     pass
