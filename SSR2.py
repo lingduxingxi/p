@@ -38,7 +38,7 @@ logging.captureWarnings(True)  # 强制取消证书验证警告
 # url2 = "https://github.com/Alvin9999/new-pac/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 # url1 = "https://dgithub.xyz/Alvin9999/new-pac/wiki/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
 # url3 = "https://gitlab.com/zhifan999/fq/-/wikis/ss%E5%85%8D%E8%B4%B9%E8%B4%A6%E5%8F%B7"
-# # url3 = "https://s3.us-west-2.amazonaws.com/zhifan2/ss.html"#备用
+
 
 url3 = "https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
 url13 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt"
@@ -1727,6 +1727,13 @@ def get_config_old(configs, local_port=10806):
     config = config1 + config2 + config3
     return config
 
+def extract_and_decode_plugin_params(url_param):
+    plugin_params_decoded = urllib.parse.unquote(url_param)
+    plugin_name = plugin_params_decoded.split(';')[0].split('=')[-1]
+    plugin_params = ';'.join(plugin_params_decoded.split(';')[1:])
+    # print(plugin_name,plugin_params)
+    return plugin_name, plugin_params
+
 
 def main_proxy(local_port=10806):
     download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_clash_config_port{local_port}.yaml", f"{type_}_clash_config_port{local_port}.yaml")
@@ -1810,12 +1817,6 @@ def main_proxy(local_port=10806):
 
 
 
-def extract_and_decode_plugin_params(url_param):
-    plugin_params_decoded = urllib.parse.unquote(url_param)
-    plugin_name = plugin_params_decoded.split(';')[0].split('=')[-1]
-    plugin_params = ';'.join(plugin_params_decoded.split(';')[1:])
-    # print(plugin_name,plugin_params)
-    return plugin_name, plugin_params
 
 def main_proxy_log():
     # 确保目录存在
