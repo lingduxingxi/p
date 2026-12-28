@@ -44,11 +44,28 @@ url6 = "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/refs/heads/
 
 url1_source = 'https://raw.githubusercontent.com/Huibq/TrojanLinks/master/links/ssr'
 url1 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/Huibq/TrojanLinks/master/links/ssr'
+# url2_source = 'https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt' #测试
+# url2 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/alvin9999-sub/refs/heads/main/data/sub.txt' #测试
+
+
+
 url2_source = 'https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt'
 url2 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt'
 
-url33_source = 'https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt'  #综合
-url33 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt'
+url3_sources = [
+                'https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/ssr.txt',
+                'https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt',
+                'https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt',
+
+                ]
+url3s = [
+         'https://ghfile.geekertao.top/https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/ssr.txt',
+         'https://ghfile.geekertao.top/https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt',
+         'https://ghfile.geekertao.top/https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt',
+
+         ]
+
+
 
 type_ = os.path.basename(__file__).replace('.py', '')
 # open_Shadowsocks1 = os.getcwd() + fr'\{type_}\Shadowsocks1.exe'
@@ -729,7 +746,9 @@ def parse_ssr(ssr_url):
 
         server = fields[0].strip()
         port_text = fields[1].strip()
-        protocol = fields[2].strip()
+        if "shadowsocksr" in fields[2].strip():
+            print('750ssr_url', ssr_url)
+        protocol = fields[2].strip().replace("shadowsocksr","origin")
         method = fields[3].strip()
         obfs = fields[4].strip()
 
@@ -1227,11 +1246,11 @@ def get_config_informationurl1(local_port):
     # 去重，同时保持原有顺序。
     ssr_links = list(dict.fromkeys(res_list))
 
-    print("+" * 18)
-    for congfig_ in (ssr_links):
-        print(congfig_)
-    print("+"*18)
-    print("get_config_informationurl1_ssr_links626节点", len(ssr_links))
+    # print("+" * 18)
+    # for congfig_ in (ssr_links):
+    #     print(congfig_)
+    # print("+"*18)
+
 
     # ---------------------------------------------------------
     # 解析所有 SSR 链接。
@@ -1265,10 +1284,7 @@ def get_config_informationurl1(local_port):
             config_err_list.append(link)
             print(f"SSR 节点解析异常，第 {index} 条：{err}")
 
-    print(
-        f"get_config_informationurl1："
-        f"1122成功解析 {len(config_list)} 个 SSR 节点"
-    )
+    print("626get_config_informationurl1_ssr_links节点", len(config_list))
 
     if config_err_list:
         print(f"无法解析的 SSR 节点数量：{len(config_err_list)}")
@@ -1288,12 +1304,10 @@ def get_config_informationurl2(local_port):
     n = 0
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.26"}
     while True:
-        print('使用连接2进行更新！')
+        print('1301使用连接2进行更新！')
         try:
-            # req = urllib.request.Request(url2)
-            # webpage = urllib.request.urlopen(req)
 
-            if n >= 2:
+            if n >= 8:
                 print('使用AI_all_auto代理88')
                 proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                 try:
@@ -1322,7 +1336,7 @@ def get_config_informationurl2(local_port):
             print('连接2错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n >= 8:
+        if n >= 18:
             break
         n += 1
     res_list = []
@@ -1368,7 +1382,7 @@ def get_config_informationurl2(local_port):
     print(f"有效 SSR 节点：{len(proxies)} 个")
     print(f"已过滤节点：{len(failed_proxies)} 个")
 
-    print('get_config_informationurl2_ssr_links802节点', len(proxies))
+    print('802get_config_informationurl2_ssr_links节点', len(proxies))
     #get_config_informationurl2_ssr_links626节点 20
     # cmd_on_color.printGre("配置文件已生成：clash_config_{type_}.yaml")
     return proxies
@@ -1385,45 +1399,46 @@ def get_config_informationurl3(local_port):
 
     n = 0
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 Edg/107.0.1418.26"}
-    while True:
-        print('使用连接3进行更新！')
-        try:
+    for index, url3_source in enumerate(url3_sources):
+        while True:
+            print('1406使用连接3进行更新！')
+            try:
 
 
-            if n >= 8:
-                print('使用AI_all_auto代理88')
-                proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
-                try:
-                    reg = requests.get(url33_source, headers=headers,proxies=proxies, timeout=8).text
-                except:
-                    reg = requests.get(url33, headers=headers,proxies=proxies, timeout=8).text
-            else:
-                print('不使用代理')
-                try:
-                    reg = requests.get(url33, headers=headers, timeout=8).text
-                except:
-                    reg = requests.get(url33_source, headers=headers, timeout=8).text
-            # print(reg)
-            # soup = BeautifulSoup(reg, 'html.parser')
-            # reg_list.append(reg)
-            if 'DOCTYPE html' in reg:
-                pass
-            else:
-                reg_list = reg.split()
-                link_url2_successful = '连接2成功！'
-                print(link_url2_successful)
+                if n >= 8:
+                    print('1402使用AI_all_auto代理88')
+                    proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
+                    try:
+                        reg = requests.get(url3_source, headers=headers,proxies=proxies, timeout=8).text
+                    except:
+                        reg = requests.get(url3_source[index], headers=headers,proxies=proxies, timeout=8).text
+                else:
+                    print('1408不使用代理')
+                    try:
+                        reg = requests.get(url3_source[index], headers=headers, timeout=8).text
+                    except:
+                        reg = requests.get(url3_source, headers=headers, timeout=8).text
+                # print(reg)
+                # soup = BeautifulSoup(reg, 'html.parser')
+                # reg_list.append(reg)
+                if 'DOCTYPE html' in reg:
+                    pass
+                else:
+                    reg_list += reg.split()
+                    link_url3_successful = '连接3成功！'
+                    print(link_url3_successful)
+                    break
+
+            except Exception as err:
+                print(err)
+                print('连接3错误，2秒后重试！')
+                time.sleep(2)
+            # print(n)
+            if n >= 18:
                 break
-
-        except Exception as err:
-            print(err)
-            print('连接3错误，2秒后重试！')
-            time.sleep(2)
-        # print(n)
-        if n >= 18:
-            break
-        n += 1
+            n += 1
     res_list = []
-    # print('1367reg_list',reg_list)
+    print('1367reg_list\n',len(reg_list))
     for reg in reg_list:
             # print(sss[0:3])
             # if 'ssr:' in sss[0:3] :
@@ -1920,14 +1935,9 @@ def main_proxy_log():
 
 
 if __name__ == "__main__":
-    # os.system("taskkill /F /IM sslocal.exe")
-    # main_proxy()
 
+    # main_proxy()
     main_proxy_log()
-    # start_exe()
-    # sslocal1.exe -s "195.154.54.171:13355" -k "dongtaiwang.com" -b "127.0.0.1:10805" -m "aes-256-gcm"
-    # sslocal1.exe -c configs.json
-    # D:\客户端集合代理\SSR1\sslocal1.exe -c D:\客户端集合代理\SSR1\configs.json
 
     # get_config_informationurl1(10805)
     # get_config_informationurl2(10805)
