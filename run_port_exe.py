@@ -31,8 +31,8 @@ import signal
 # 启用 faulthandler
 faulthandler.enable()
 
-# 设置超时（5秒无响应后打印堆栈）
-faulthandler.dump_traceback_later(5)
+# 设置超时（5秒无响应后打印堆栈）——默认注释，避免每 5 秒刷出全线程堆栈噪音
+# faulthandler.dump_traceback_later(5)
 
 
 def handle_sigint(signum, frame):
@@ -55,6 +55,22 @@ all_net_err = ''
 
 import chardet
 
+
+# ===================== 网络连通性检测参数 =====================
+# 任一网址返回 2xx 即判定"可以上网"，避免被单个站点（如 api.ipify.org）TLS 被节点截断而误判。
+# 如果只想用 api.ipify.org 一个网址检测，把列表改成只有它一个元素即可：
+#   NET_CHECK_URLS = ["https://api.ipify.org"]
+# 注意：单网址时仍必须保证 Clash 当前选中的节点能访问该网址，否则会一直打在坏节点上。
+NET_CHECK_URLS = [
+    "https://api.ipify.org",
+    "https://www.google.com",
+    "https://zh.wikipedia.org",
+    "http://www.gstatic.com/generate_204",
+    "https://www.youtube.com",
+]
+# 首次检测前多等几秒，给 Clash 的 url-test 组完成首轮测速/选节点，避免刚启动就全压在列表第一个节点上
+NET_CHECK_FIRST_WAIT = 15
+# ============================================================
 
 
 # ===================== 日志体积控制参数 =====================
@@ -504,8 +520,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
             success = '301未知状态'
             port8100_state = '302未知状态'
             try:
-                test_url = "https://api.ipify.org"
-                attempt_count = 18  # 固定尝试次数为3次
+                test_urls = NET_CHECK_URLS
+                attempt_count = 8  # 固定尝试次数为8次
 
                 # 根据端口和错误节点号设置不同的尝试间隔
                 if local_port == 88:
@@ -527,7 +543,7 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                     else:
                         sleep_interval = 8
                         attempt_count = 18
-                if shutdown_event.wait(8):
+                if shutdown_event.wait(NET_CHECK_FIRST_WAIT):
                     return
 
                 while (getattr(threading.current_thread(), "do_run", True) and
@@ -549,80 +565,86 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
                             for attempt in range(attempt_count):
                                 if shutdown_event.is_set():
                                     break
-                                # with open(fr'{folder_path}\{type_}=》{pid}.txt', 'w+', encoding='utf-8') as f:
-                                #     f.write(f'{type_}=>{pid}')
-                                try:
-                                    if shutdown_event.wait(8):
-                                        return
-                                    # 请求超时有上限，避免网络线程长期卡在 requests.get()
-                                    resp = requests.get(test_url, proxies=proxies, timeout=(3, 5), verify=False,
-                                                        headers={'User-Agent': 'Mozilla/5.0'})
-                                    if resp.status_code == 200:
-                                        with global_lock:
-                                            network_err = 1
-                                        with network_status['lock']:
-                                            network_status['alive'] = True
-                                        connection_success_printed = True
-                                        log_manager.write(
-                                            f'{datetime.datetime.now().strftime("%Y%m%d_%H%M%S")}||'
-                                            f'端口{local_port}（{exe_name}）【{type_}】'
-                                            f'连接成功！可以上网啦！HTTP状态码：{resp.status_code}\n'
-                                        )
-
-                                        cmd_on_color.printGre(
-                                            f'{datetime.datetime.now().strftime("%Y%m%d_%H%M%S")}||'
-                                            f'端口{local_port}（{exe_name}）【{type_}】'
-                                            f'连接成功！可以上网啦！207'
-                                        )
-                                        if 'GoflywayTools' in str(type_) and '8100' in str(local_port):
-                                            write_with_limit(port8100_success,
-                                                             f"{datetime.datetime.now()}连接成功")
-
-                                        if not connection_success_printed and not connection_success_printed2 and show_notification_state:
-                                            local_port_secondary = '未知'
-                                            if 'GoflywayTools' in type_:
-                                                local_port_secondary = 8100
-                                            if 'clash' in type_:
-                                                local_port_secondary = 8899
-                                            if 'SS1' in type_:
-                                                local_port_secondary = 10801
-                                            if 'SS2' in type_:
-                                                local_port_secondary = 10802
-                                            if 'SSR1' in type_:
-                                                local_port_secondary = 10805
-                                            if 'SSR2' in type_:
-                                                local_port_secondary = 10806
-                                            if 'v2ray1' in type_:
-                                                local_port_secondary = 10822
-                                            if 'v2ray2' in type_:
-                                                local_port_secondary = 10999
-                                            if err_node_number > 0:
-                                                show_notification(f'端口{local_port}({local_port_secondary})连接成功！',
-                                                                  f"可以上网啦！【第{err_node_number}次检测】", "success")
-                                            with global_lock:
-                                                connection_success_printed = True
-                                                connection_success_printed2 = True
-                                        success = True
-                                        all_net_err = ''
+                                if shutdown_event.wait(8):
+                                    return
+                                # 本轮依次尝试 NET_CHECK_URLS：任一网址成功即判定可以上网
+                                for url in test_urls:
+                                    if shutdown_event.is_set():
                                         break
-                                    else:
+                                    try:
+                                        # 请求超时有上限，避免网络线程长期卡在 requests.get()
+                                        resp = requests.get(url, proxies=proxies, timeout=(3, 5), verify=False,
+                                                            headers={'User-Agent': 'Mozilla/5.0'})
+                                        if 200 <= resp.status_code < 300:
+                                            with global_lock:
+                                                network_err = 1
+                                            with network_status['lock']:
+                                                network_status['alive'] = True
+                                            connection_success_printed = True
+                                            log_manager.write(
+                                                f'{datetime.datetime.now().strftime("%Y%m%d_%H%M%S")}||'
+                                                f'端口{local_port}（{exe_name}）【{type_}】'
+                                                f'连接成功！可以上网啦！检测网址：{url}，HTTP状态码：{resp.status_code}\n'
+                                            )
+
+                                            cmd_on_color.printGre(
+                                                f'{datetime.datetime.now().strftime("%Y%m%d_%H%M%S")}||'
+                                                f'端口{local_port}（{exe_name}）【{type_}】'
+                                                f'连接成功！可以上网啦！207 检测网址：{url}'
+                                            )
+                                            if 'GoflywayTools' in str(type_) and '8100' in str(local_port):
+                                                write_with_limit(port8100_success,
+                                                                 f"{datetime.datetime.now()}连接成功")
+
+                                            if not connection_success_printed and not connection_success_printed2 and show_notification_state:
+                                                local_port_secondary = '未知'
+                                                if 'GoflywayTools' in type_:
+                                                    local_port_secondary = 8100
+                                                if 'clash' in type_:
+                                                    local_port_secondary = 8899
+                                                if 'SS1' in type_:
+                                                    local_port_secondary = 10801
+                                                if 'SS2' in type_:
+                                                    local_port_secondary = 10802
+                                                if 'SSR1' in type_:
+                                                    local_port_secondary = 10805
+                                                if 'SSR2' in type_:
+                                                    local_port_secondary = 10806
+                                                if 'v2ray1' in type_:
+                                                    local_port_secondary = 10822
+                                                if 'v2ray2' in type_:
+                                                    local_port_secondary = 10999
+                                                if err_node_number > 0:
+                                                    show_notification(f'端口{local_port}({local_port_secondary})连接成功！',
+                                                                      f"可以上网啦！【第{err_node_number}次检测】", "success")
+                                                with global_lock:
+                                                    connection_success_printed = True
+                                                    connection_success_printed2 = True
+                                            success = True
+                                            all_net_err = ''
+                                            break
+                                        else:
+                                            cmd_on_color.printRed(
+                                                f"{local_port}端口（{exe_name}）网络第{attempt + 1}次尝试链接失败，网址: {url}，状态码: {resp.status_code}")
+                                            log_manager.write(
+                                                f"{local_port}端口（{exe_name}）网络第{attempt + 1}次尝试链接失败，网址: {url}，状态码: {resp.status_code}\n")
+                                            if 'GoflywayTools' in str(type_) and '8100' in str(local_port) and attempt >= 2:
+                                                with open(port8100_success, 'w') as f:
+                                                    f.write("")
+                                    except Exception as err:
                                         cmd_on_color.printRed(
-                                            f"{local_port}端口（{exe_name}）网络第{attempt + 1}次尝试链接失败，状态码: {resp.status_code}")
+                                            f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}||{local_port}端口（{exe_name}）【{type_}】网络检测尝试第{attempt + 1}次失败，网址: {url}: {str(err)}")
                                         log_manager.write(
-                                            f"{local_port}端口（{exe_name}）网络第{attempt + 1}次尝试链接失败，状态码: {resp.status_code}\n")
+                                            f"{local_port}端口（{exe_name}）第{attempt + 1}次失败，网址: {url}: {str(err)}\n")
                                         if 'GoflywayTools' in str(type_) and '8100' in str(local_port) and attempt >= 2:
                                             with open(port8100_success, 'w') as f:
                                                 f.write("")
-                                except Exception as err:
-                                    cmd_on_color.printRed(
-                                        f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}||{local_port}端口（{exe_name}）【{type_}】网络检测尝试第{attempt + 1}次失败: {str(err)}")
-                                    log_manager.write(
-                                        f"{local_port}端口（{exe_name}）第{attempt + 1}次失败: {str(err)}\n")
-                                    if shutdown_event.wait(sleep_interval):
-                                        break
-                                    if 'GoflywayTools' in str(type_) and '8100' in str(local_port) and attempt >= 2:
-                                        with open(port8100_success, 'w') as f:
-                                            f.write("")
+
+                                if success:
+                                    break
+                                # 本轮所有检测网址均失败后，才等待并进入下一轮
+                                if shutdown_event.wait(sleep_interval):
+                                    break
 
                                 if attempt >= 0 and 'GoflywayTools' not in str(type_) and run_type == '所有':
                                     try:
