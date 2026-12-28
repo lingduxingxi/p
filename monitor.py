@@ -10,9 +10,13 @@ import psutil
 try:
     import win32api
     import win32con
+    import win32process   # GetExitCodeProcess 在 win32process 中，不在 win32api 中
+    import win32event     # WaitForSingleObject 在 win32event 中，不在 win32api 中
 except ImportError:  # 非 Windows 环境下降级，其余诊断仍可用
     win32api = None
     win32con = None
+    win32process = None
+    win32event = None
 
 pid = os.getpid()  # 当前进程的PID
 type_ = os.path.basename(__file__).replace('.py', '')
@@ -128,19 +132,19 @@ def open_process_handle(pid):
 
 
 def read_exit_code(handle):
-    if handle is None or win32api is None:
+    if handle is None or win32process is None:
         return None, "未持有进程句柄，退出码不可获取"
     try:
-        return win32api.GetExitCodeProcess(handle) & 0xFFFFFFFF, None
+        return win32process.GetExitCodeProcess(handle) & 0xFFFFFFFF, None
     except Exception as e:
         return None, f"GetExitCodeProcess 失败: {e!r}"
 
 
 def wait_state(handle):
-    if handle is None or win32api is None:
+    if handle is None or win32event is None:
         return "无句柄"
     try:
-        r = win32api.WaitForSingleObject(handle, 0)
+        r = win32event.WaitForSingleObject(handle, 0)
         if r == WAIT_OBJECT_0:
             return "WAIT_OBJECT_0(已终止，退出码有效)"
         if r == WAIT_TIMEOUT:
