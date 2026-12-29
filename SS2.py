@@ -71,11 +71,19 @@ logging.captureWarnings(True)  # 强制取消证书验证警告
 url2_list = [
     "https://ghfile.geekertao.top/https://raw.githubusercontent.com/wenxig/free-nodes-sub/refs/heads/main/data/sub.txt",
     "https://ghfile.geekertao.top/https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt",
+    "https://ghfile.geekertao.top/https://github.com/LoneKingCode/free-proxy-db/blob/main/proxies/ss.txt",
+    "https://ghfile.geekertao.top/https://raw.githubusercontent.com/hamedcode/port-based-v2ray-configs/main/detailed/ss/443.txt",
+    "https://ghfile.geekertao.top/https://raw.githubusercontent.com/hamedcode/port-based-v2ray-configs/main/detailed/ss/8443.txt",
+    "https://ghfile.geekertao.top/https://raw.githubusercontent.com/svinakraft-maker/FlareFeed/refs/heads/main/public/ss.txt",
 ]
 
 url2_source_list = [
     "https://raw.githubusercontent.com/wenxig/free-nodes-sub/refs/heads/main/data/sub.txt",
     "https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt",
+    "https://github.com/LoneKingCode/free-proxy-db/blob/main/proxies/ss.txt",
+    "https://raw.githubusercontent.com/hamedcode/port-based-v2ray-configs/main/detailed/ss/443.txt",
+    "https://raw.githubusercontent.com/hamedcode/port-based-v2ray-configs/main/detailed/ss/8443.txt",
+    "https://raw.githubusercontent.com/svinakraft-maker/FlareFeed/refs/heads/main/public/ss.txt",
 ]
 
 # url2 = "https://cdn.jsdelivr.net/gh/Alvin9999/pac2@latest/SS-Kcptun/ssconfig.txt"
@@ -1582,8 +1590,8 @@ def get_config_old(configs, local_port=10802):
 
 
 def main_proxy(local_port=10802):
-    # download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port{local_port}.json", f"{type_}_configs_port{local_port}.json")
-    # download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port88.json", f"{type_}_configs_port88.json")
+    download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port{local_port}.json", f"{type_}_configs_port{local_port}.json")
+    download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port88.json", f"{type_}_configs_port88.json")
     time.sleep(2)
 
     # 启动监控进程（第 4 个参数传入实际核心进程名，避免 monitor 一直监视错误进程名）
