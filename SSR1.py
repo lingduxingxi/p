@@ -54,13 +54,13 @@ url2 = 'https://ghfile.geekertao.top/https://raw.githubusercontent.com/myominn06
 
 url3_sources = [
                 'https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/ssr.txt',
-                'https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt',
+                'https://raw.githubusercontent.com/mahdibland/V2RayAggregator/refs/heads/master/sub/sub_merge.txt',
                 'https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt',
 
                 ]
 url3s = [
          'https://ghfile.geekertao.top/https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/ssr.txt',
-         'https://ghfile.geekertao.top/https://raw.githubusercontent.com/myominn062-svg/mk-studio-vpn-service/main/ssr_configs.txt',
+         'https://ghfile.geekertao.top/https://raw.githubusercontent.com/mahdibland/V2RayAggregator/refs/heads/master/sub/sub_merge.txt',
          'https://ghfile.geekertao.top/https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/refs/heads/main/ssr_configs.txt',
 
          ]
