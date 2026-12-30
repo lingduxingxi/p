@@ -17,6 +17,7 @@ import win32api
 import win32con
 
 import cmd_on_color
+from log_trim_guard import trim_head_batches
 # from download_files import download_file
 from notification_simulator import show_notification
 # from func_timeout import func_set_timeout
@@ -78,12 +79,12 @@ NET_CHECK_FIRST_WAIT = 15
 # 操作系统直接定位到文件末尾写入，是 O(1)。真正会拖慢的是「删除开头几行」这个动作本身：
 # txt 是连续字节流，删掉头部必须把后面所有内容整体读出来再重写一遍（O(n)），
 # 文件越大这次重写越久，且要独占日志锁，会短暂卡住所有正在写日志的线程。
-# 所以策略是：设「高水位」，超过后一次性裁到「低水位」，而不是每次只删 18 行——
-# 8MB 的日志可能有近 10 万行，只删 18 行几乎等于没删，下一轮又触发重写，反而更慢。
-LOG_MAX_BYTES       = 8 * 1024 * 1024   # 临界点：8MB，达到即触发裁剪
-LOG_TARGET_BYTES    = 5 * 1024 * 1024   # 低水位：裁回 5MB 左右，留足余量避免频繁重写
-LOG_TRIM_HEAD_LINES = 18                 # 至少从最前面删掉的行数
-LOG_GUARD_INTERVAL  = 3.0                # 守护线程兜底轮询间隔（秒）
+# 按需求统一口径：超过 8MB 时由独立 daemon 线程每次删除最前面的 1~188 行，
+# 主写路径只置位 Event，不参与文件重写；先写临时文件再原子替换，避免半截日志。
+LOG_MAX_BYTES       = 8 * 1024 * 1024   # 临界点：8MB，达到即由后台守护线程异步裁剪
+LOG_TARGET_BYTES    = LOG_MAX_BYTES - 1  # 兼容旧参数，不再按低水位多删
+LOG_TRIM_HEAD_LINES = 188                # 每次删除最前面的第 1~188 行
+LOG_GUARD_INTERVAL  = 1.0                # 守护线程兜底轮询间隔（秒）
 # 调参建议：机械硬盘 / 网络盘把 MAX 降到 4MB；SSD 可放宽到 16MB；
 # 超过 32MB 再做整文件重写会明显卡顿，不建议。
 # ============================================================
@@ -296,21 +297,26 @@ class LogManager:
                     self._approx_bytes = real_size + sum(
                         len(x.encode('utf-8', errors='replace')) for x in self.log_buffer
                     )
-                    if real_size > self.max_bytes:
+                    need_trim = real_size > self.max_bytes
+                # 一次读、一次原子写完成所有 188 行批次裁剪，持锁时间最短
+                if need_trim:
+                    with self.lock:
                         self._trim_locked()
-                    self._trim_event.clear()
+                self._trim_event.clear()
             except Exception as e:
                 print(f"日志体积守护异常: {str(e)}")
                 self._trim_event.clear()
 
     def _trim_locked(self):
-        """调用者必须已持有 self.lock。删除头部行，把文件压回低水位。"""
+        """调用者必须已持有 self.lock（由 _size_guard 守护线程调用）。
+        超过 8MB 时按每批 188 行删除头部，一次读一次原子写完成，降到阈值以下。
+        """
         path = self.current_file
         if not path or not os.path.exists(path):
             return
         # 1. 先把缓冲全部落盘，绝不丢日志
         self._safe_flush()
-        # 2. 关闭追加句柄，准备整文件重写
+        # 2. 关闭追加句柄，准备原子替换
         if self.file_handle:
             try:
                 self.file_handle.close()
@@ -318,57 +324,20 @@ class LogManager:
                 pass
             self.file_handle = None
 
-        dropped = 0
-        tmp = path + '.trim_tmp'
         try:
-            with open(path, 'rb') as f:
-                data = f.read()
-            if len(data) <= self.max_bytes:   # 双重检查，防止竞态下白裁一次
-                return
-            lines = data.splitlines(keepends=True)
-            if len(lines) > 1:
-                kept_bytes = len(data)
-                idx = 0
-                # 至少删 head_lines 行；并且一直删到剩余体积 <= 低水位；始终保留最后一行
-                while idx < len(lines) - 1:
-                    if dropped >= self.head_lines and kept_bytes <= self.target_bytes:
-                        break
-                    kept_bytes -= len(lines[idx])
-                    idx += 1
-                    dropped += 1
-                tail = b''.join(lines[idx:])
-            else:
-                # 极端情况：整个文件只有一行超长，按字节保留尾部并对齐到下一个换行
-                tail = data[-self.target_bytes:]
-                nl = tail.find(b'\n')
-                if nl != -1:
-                    tail = tail[nl + 1:]
-                dropped = 1
-
-            mark = (
-                f"[{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] "
-                f"[日志裁剪] 达到 {self.max_bytes} 字节临界点，已删除头部 {dropped} 行，"
-                f"当前保留 {len(tail)} 字节\n"
-            ).encode('utf-8')
-
-            # 3. 先写临时文件再原子替换，避免重写中途崩溃留下半截日志
-            with open(tmp, 'wb') as f:
-                f.write(mark + tail)
-            os.replace(tmp, path)
-            self._approx_bytes = len(mark) + len(tail)
+            dropped = trim_head_batches(path, self.head_lines, self.max_bytes)
+            if dropped:
+                print(f"[异步日志裁剪] {os.path.basename(path)} "
+                      f"删除头部 {dropped} 行（每批 {self.head_lines} 行）")
+            self._approx_bytes = os.path.getsize(path)
         except Exception as e:
             print(f"日志裁剪失败（不影响继续写入）: {str(e)}")
-            try:
-                if os.path.exists(tmp):
-                    os.remove(tmp)
-            except OSError:
-                pass
             try:
                 self._approx_bytes = os.path.getsize(path)
             except OSError:
                 pass
         finally:
-            # 4. 无论成败都恢复追加句柄，保证后续 write 不中断
+            # 3. 无论成败都恢复追加句柄，保证后续 write 不中断
             try:
                 self.file_handle = open(path, 'a', encoding='utf-8')
             except Exception as e:
