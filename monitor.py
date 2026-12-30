@@ -34,8 +34,10 @@ with open(fr'{folder_path}\{type_}=》{pid}.txt', 'w+', encoding='utf-8') as f:
     f.write(f'{type_}=>{pid}')
 
 
-LOG_MAX_SIZE = 20 * 1024 * 1024  # 20MB
-LOG_TRIM_LINES = 188
+from log_trim_guard import notify_trim
+
+LOG_MAX_SIZE = 8 * 1024 * 1024   # 8MB，达到即触发异步裁剪
+LOG_TRIM_LINES = 188             # 删除最前面的 1~188 行
 
 STILL_ACTIVE = 259
 WAIT_OBJECT_0 = 0
@@ -69,24 +71,8 @@ SNAPSHOT_ATTRS = [
 
 
 def trim_log_if_needed(log_file, max_size=LOG_MAX_SIZE, trim_lines=LOG_TRIM_LINES):
-    """日志超过 max_size 时，删除最前面的 trim_lines 行。"""
-    try:
-        if not os.path.exists(log_file):
-            return
-        if os.path.getsize(log_file) <= max_size:
-            return
-
-        with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
-            lines = f.readlines()
-
-        if len(lines) <= trim_lines:
-            return
-
-        remaining = lines[trim_lines:]
-        with open(log_file, "w", encoding="utf-8") as f:
-            f.writelines(remaining)
-    except Exception:
-        pass
+    """非阻塞：超过 max_size 时通知后台守护线程删除最前面 trim_lines 行。"""
+    notify_trim(log_file, max_bytes=max_size, head_lines=trim_lines)
 
 
 def start_vbs(param):
