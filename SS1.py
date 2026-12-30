@@ -22,6 +22,7 @@ import requests
 from tqdm import tqdm
 import logging
 import cmd_on_color
+from log_trim_guard import AsyncFileLogger
 from urllib.parse import unquote
 # from SS2 import get_config_information as get_config_informationurl_SS2
 from datetime import datetime
@@ -64,11 +65,13 @@ url2_source_list = ["https://raw.githubusercontent.com/ripaojiedian/freenode/ref
                     # "https://raw.githubusercontent.com/chengaopan/AutoMergePublicNodes/refs/heads/master/list.txt",
                     "https://raw.githubusercontent.com/nodesfree/clashnode/refs/heads/main/v2ray.txt",
                     "https://raw.githubusercontent.com/shabane/kamaji/refs/heads/master/hub/ss.txt",
-                    f""]#备用 可筛选可用的ss   原生网站
+                    f"https://yoyapai.com/mianfeijiedian/{time.strftime('%Y%m%d', time.localtime(time.time()))}-ssr-v2rayvpnjiedian-yoyapai.com.txt",
+                    f"https://clashgithub.com/clashnode-{time.strftime('%Y%m%d', time.localtime(time.time()))}.html",
+                    ]#备用 可筛选可用的ss   原生网站
 
 # url3 = "https://github.com/aiboboxx/v2rayfree"#备用  可用的ss
-url3 = "https://github.com/free-nodes/v2rayfree"#备用  可用的ss
-url8 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/free-nodes/v2rayfree/refs/heads/main/README.md"#备用  可用的ss 多  9小时更新
+url3 = f"https://raw.githubusercontent.com/free-nodes/v2rayfree/refs/heads/main/v{time.strftime('%Y%m%d', time.localtime(time.time()))}"
+url8 = "https://ghfile.geekertao.top/https://raw.githubusercontent.com/free-nodes/v2rayfree/refs/heads/main/v20261230"#备用  可用的ss 多  9小时更新
 
 
 type_ = os.path.basename(__file__).replace('.py', '')
@@ -1511,7 +1514,7 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
         # method = b64.split(':')[0].rstrip()
         # remarks = vpn_config.split('#')[1].rstrip()
         # # print(server, server_port, password, method,remarks)
-        print('vpn_config1137',vpn_config)
+        # print('vpn_config1137',vpn_config)
         result = parse_ss_url(vpn_config)
         if result and not any(
     method in result['method'].lower()
@@ -1620,13 +1623,13 @@ def get_config_informationurl3(timeout=2):
     # code = BeautifulSoup(data, 'html.parser')
     # print(data)
     # time.sleep(99)
-    # print('soup479',soup)
+    print('soup479',soup)
     res_list = []
     if '<!DOCTYPE html>' in str(soup):#9
         codes = soup.find_all('code')
 
         for code in codes:
-            # print('code482', code)
+            print('code482', code)
             if 'ss:' in str(code)[0:3] :
             # if 'ss:' in code.text.strip()[0:3]:
                 # print('code489',code)
@@ -1872,8 +1875,8 @@ def get_config_old(configs,local_port=10801):
 
 
 def main_proxy(local_port=10801):
-    download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port{local_port}.json", f"{type_}_configs_port{local_port}.json")
-    download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port88.json", f"{type_}_configs_port88.json")
+    # download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port{local_port}.json", f"{type_}_configs_port{local_port}.json")
+    # download_file(f"https://nvst-video-tio.oss-cn-chengdu.aliyuncs.com/20260909/9/9/{type_}_configs_port88.json", f"{type_}_configs_port88.json")
     time.sleep(2)
 
     # 启动监控进程
@@ -2072,24 +2075,10 @@ def main_proxy_log():
     # 构建文件路径
     log_file = f"{object_name_output_log}/{type_}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_output_log.txt"
 
-    class Logger:
-        def __init__(self, log_file):
-            self.terminal = sys.stdout
-            self.log = open(log_file, "a", encoding="utf-8")
-
-        def write(self, message):
-            self.terminal.write(message)
-            self.log.write(message)
-            self.log.flush()  # 确保实时写入文件
-
-        def flush(self):
-            # 必须实现flush方法
-            pass
-
     # 使用示例
     # if __name__ == "__main__":
-    # 重定向输出到控制台和日志文件
-    sys.stdout = Logger(log_file)
+    # 重定向输出到控制台和日志文件（>8MB 时后台线程异步删除前 188 行）
+    sys.stdout = AsyncFileLogger(log_file)
     main_proxy()
 
     # 可选：恢复标准输出
@@ -2100,21 +2089,11 @@ if __name__ == "__main__":
     # os.system("taskkill /F /IM sslocal.exe")
     # main_proxy()
 
-    main_proxy_log()
-    # get_yaml('https://v2rayse.com/fs/public/20260304/qxfjgkh.yaml')
-    # start_exe()
-    #sslocal1.exe -s "195.154.54.171:13355" -k "dongtaiwang.com" -b "127.0.0.1:10801" -m "aes-256-gcm"
-    #sslocal1.exe -c configs.json
-    #D:\客户端集合代理\SS1\sslocal1.exe -c D:\客户端集合代理\SS1\configs.json
+    # main_proxy_log()
 
-    # get_config_informationurl1()
-    # get_ss('https://v2rayse.com/fs/public/20260208/kdfbypk.txt')
+    get_config_informationurl1()
     # get_config_informationurl2()
     # get_config_informationurl3()
     # get_config_informationurl()
-
-
-    # print(extract_and_decode_plugin_params('?plugin=v2ray-plugin%3Bmode%3Dwebsocket%3Bmux%3D8%3Bpath%3D%2Futvbnrzejpmt%3Bhost%3Dhkkh11v1.xpmc.cc%3Btls'))
-    # print(extract_and_decode_plugin_params('?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3D202505081193439-ADTUVtshPJ.download.microsoft.com'))
 
     pass
