@@ -19,6 +19,7 @@ import requests
 from tqdm import tqdm
 import logging
 import cmd_on_color
+from log_trim_guard import AsyncFileLogger
 from urllib.parse import unquote
 # from SS2 import get_config_information as get_config_informationurl_SS2
 from datetime import datetime
@@ -1702,24 +1703,10 @@ def main_proxy_log():
     # 构建文件路径
     log_file = f"{object_name_output_log}/{type_}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_output_log.txt"
 
-    class Logger:
-        def __init__(self, log_file):
-            self.terminal = sys.stdout
-            self.log = open(log_file, "a", encoding="utf-8")
-
-        def write(self, message):
-            self.terminal.write(message)
-            self.log.write(message)
-            self.log.flush()  # 确保实时写入文件
-
-        def flush(self):
-            # 必须实现flush方法
-            pass
-
     # 使用示例
     # if __name__ == "__main__":
-    # 重定向输出到控制台和日志文件
-    sys.stdout = Logger(log_file)
+    # 重定向输出到控制台和日志文件（>8MB 时后台线程异步删除前 188 行）
+    sys.stdout = AsyncFileLogger(log_file)
     main_proxy()
 
     # 可选：恢复标准输出
