@@ -23,6 +23,7 @@ import requests
 from tqdm import tqdm
 import logging
 import cmd_on_color
+from log_trim_guard import AsyncFileLogger
 from urllib.parse import unquote
 # from SS2 import get_config_information as get_config_informationurl_SS2
 from datetime import datetime
@@ -1825,38 +1826,12 @@ def main_proxy_log():
     # 构建文件路径
     log_file = f"{object_name_output_log}/{type_}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_output_log.txt"
 
-    class Logger:
-        def __init__(self, log_file, terminal):
-            self.terminal = terminal
-            self.log = open(log_file, "a", encoding="utf-8", buffering=1)
-
-        def write(self, message):
-            if not message:
-                return
-            try:
-                self.terminal.write(message)
-                self.terminal.flush()
-            except Exception:
-                pass
-            self.log.write(message)
-            self.log.flush()
-
-        def flush(self):
-            try:
-                self.terminal.flush()
-            except Exception:
-                pass
-            self.log.flush()
-
-        def isatty(self):
-            return getattr(self.terminal, "isatty", lambda: False)()
-
     # 使用示例
     # if __name__ == "__main__":
-    # 重定向输出到控制台和日志文件
+    # 重定向输出到控制台和日志文件（stdout/stderr 共享同一句柄，>8MB 后台异步删前 188 行）
     original_stdout, original_stderr = sys.stdout, sys.stderr
-    sys.stdout = Logger(log_file, original_stdout)
-    sys.stderr = Logger(log_file, original_stderr)
+    sys.stdout = AsyncFileLogger(log_file, terminal=original_stdout)
+    sys.stderr = AsyncFileLogger(log_file, terminal=original_stderr)
     print(f"[PORT-DEBUG] 日志文件: {os.path.abspath(log_file)}")
     print(f"[PORT-DEBUG] 程序身份: type={type_}, python_pid={os.getpid()}, exe={exe_name_path}, cwd={os.getcwd()}")
     main_proxy()
