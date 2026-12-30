@@ -15,6 +15,7 @@ import win32con
 # from tensorflow.python.distribute.mirrored_strategy import all_local_devices
 
 import cmd_on_color
+from log_trim_guard import AsyncFileLogger
 from GoflywayTools import start_GoflywayTools_exe
 from SS1 import start_exe as start_SS1_exe
 from SS2 import start_exe as start_SS2_exe
@@ -345,8 +346,8 @@ def run_all_log(sys_state):
     run_with_timeout(run_all_log_timeout, timeout=5)
 
 
-MAX_LOG_SIZE = 20 * 1024 * 1024   # 20M；若按 20,000,000 字节，改这里即可
-TRIM_LINES = 188                  # 每次超阈值，丢掉第 1~188 行
+MAX_LOG_SIZE = 8 * 1024 * 1024    # 8MB，达到即异步触发裁剪
+TRIM_LINES = 188                  # 每次超阈值，由后台线程丢掉第 1~188 行
 
 MAX_LOG_FILES = 188               # 目录内最多保留的文件数
 PRUNE_CHECK_INTERVAL = 30        # 写日志时最多每 30 秒检查一次目录，避免每条 print 都 listdir
@@ -402,31 +403,10 @@ def run_all_log_timeout():
         f"{type_}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_output_log.txt"
     )
 
-    class Logger:
+    class Logger(AsyncFileLogger):
         def __init__(self, log_file):
-            self.terminal = sys.stdout
-            self.log_file = log_file
-            self.log = open(log_file, "a", encoding="utf-8")
-            self._skip_trim = False
+            super().__init__(log_file, max_bytes=MAX_LOG_SIZE, head_lines=TRIM_LINES)
             self._last_prune_check = 0.0
-
-        def _trim_head(self):
-            """删除第 1~188 行，保留第 189 行起的全部内容"""
-            self.log.close()
-            tmp = self.log_file + ".trim.tmp"
-            total = 0
-            with open(self.log_file, "r", encoding="utf-8", errors="replace") as src, \
-                 open(tmp, "w", encoding="utf-8") as dst:
-                for i, line in enumerate(src):
-                    total = i + 1
-                    if i >= TRIM_LINES:
-                        dst.write(line)
-            if total <= TRIM_LINES:
-                os.remove(tmp)
-                self._skip_trim = True
-            else:
-                os.replace(tmp, self.log_file)
-            self.log = open(self.log_file, "a", encoding="utf-8")
 
         def _prune_dir(self):
             """节流版目录清理：每 PRUNE_CHECK_INTERVAL 秒最多做一次"""
@@ -444,22 +424,11 @@ def run_all_log_timeout():
                 pass
 
         def write(self, message):
-            self.terminal.write(message)
-            self.log.write(message)
-            self.log.flush()
-            try:
-                if not self._skip_trim and os.path.getsize(self.log_file) > MAX_LOG_SIZE:
-                    self._trim_head()
-            except OSError:
-                pass
+            super().write(message)
             self._prune_dir()
 
-        def flush(self):
-            self.terminal.flush()
-            self.log.flush()
-
         def close(self):
-            self.log.close()
+            super().close()
 
     logger = Logger(log_file)
     sys.stdout = logger
