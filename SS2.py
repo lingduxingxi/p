@@ -31,17 +31,187 @@ from run_port_exe import run_exe
 # from upload_node import upload
 # 全局变量记录最后成功循环的时间
 last_loop_time = time.time()
-# 需要排除的加密方式，在这里添加即可
+# 需要排除的加密方式，在这里添加即可（精确匹配，忽略大小写）
+# 注意：必须精确匹配，不能用子串匹配，否则 'chacha20'/'chacha20-poly1305'
+# 会把 chacha20-ietf-poly1305、2022-blake3-chacha20-poly1305 等合法节点一并误杀
 EXCLUDED_METHODS = {
-    'chacha20-poly1305',
     'blake3-aes-256-gcm',
     'xchacha20-ietf-poly1305',
-    'chacha20',
     '2022-blake3-aes-128-gcm',
 }
+
+# 部分免费节点把加密方式写成旧别名，sslocal(shadowsocks-rust) 只认标准名，
+# 这里统一映射为标准写法，避免被误判为“无法解析”
+METHOD_ALIASES = {
+    'chacha20-poly1305': 'chacha20-ietf-poly1305',
+}
+
+
+def normalize_method(method):
+    """把加密方式统一成小写标准名（同时处理别名）。"""
+    if not isinstance(method, str):
+        return method
+    normalized = method.strip().lower()
+    return METHOD_ALIASES.get(normalized, normalized)
+
+
+def is_method_excluded(method):
+    """判断加密方式是否在排除列表中（精确匹配，忽略大小写和首尾空白）。"""
+    if not isinstance(method, str):
+        return False
+    normalized = method.strip().lower()
+    return normalized in {m.strip().lower() for m in EXCLUDED_METHODS}
+
+
+def dedup_config_entries(config_entries, label="去重"):
+    """
+    最终节点去重：按 (server, server_port, method, password) 判定同一节点，
+    备注不同、来源不同但实际是同一节点的条目只保留第一条，保持原有顺序。
+    """
+    seen = set()
+    unique_entries = []
+    removed = 0
+
+    for entry in config_entries:
+        key = None
+        try:
+            obj = json.loads(entry)
+            if isinstance(obj, dict) and obj.get("server"):
+                key = (
+                    str(obj.get("server", "")).strip().lower(),
+                    str(obj.get("server_port", "")).strip(),
+                    str(obj.get("method", "")).strip().lower(),
+                    str(obj.get("password", "")).strip(),
+                )
+        except Exception:
+            key = None
+
+        if key is None:
+            # 非标准 JSON 条目退化为整段文本判重
+            key = ("raw", str(entry).strip())
+
+        if key in seen:
+            removed += 1
+            continue
+
+        seen.add(key)
+        unique_entries.append(entry)
+
+    print(f"{label}: 原始 {len(config_entries)} 条，去重移除 {removed} 条，保留 {len(unique_entries)} 条")
+    return unique_entries
+
+
+# 2022-blake3 系列要求的密钥字节长度（sslocal 启动时会严格校验，不合法会导致整份配置加载失败）
+SHADOWSOCKS_2022_KEY_LENGTHS = {
+    '2022-blake3-aes-128-gcm': 16,
+    '2022-blake3-aes-256-gcm': 32,
+    '2022-blake3-chacha20-poly1305': 32,
+}
+
+
+def is_valid_2022_key(method, password):
+    """校验 2022-blake3 密钥：必须是正确字节长度的 Base64；多用户形式为 server_key:user_key。"""
+    if not isinstance(method, str):
+        return True
+    key_len = SHADOWSOCKS_2022_KEY_LENGTHS.get(method.strip().lower())
+    if key_len is None:
+        return True
+    if not isinstance(password, str) or not password.strip():
+        return False
+    for part in password.strip().split(':'):
+        part = part.strip()
+        if not part:
+            return False
+        try:
+            raw = base64.b64decode(part + '=' * (-len(part) % 4), validate=True)
+        except Exception:
+            return False
+        if len(raw) != key_len:
+            return False
+    return True
+
+
+def remove_invalid_2022_entries(config_entries, label="非法2022密钥清理"):
+    """
+    提前剔除密钥长度不合法的 2022-blake3 节点。
+    这类节点会让 sslocal 直接报 invalid key length 并加载整份配置失败。
+    """
+    kept = []
+    removed = []
+    for entry in config_entries:
+        try:
+            obj = json.loads(entry)
+        except Exception:
+            kept.append(entry)
+            continue
+        method = str(obj.get("method", ""))
+        password = str(obj.get("password", ""))
+        if method.strip().lower() in SHADOWSOCKS_2022_KEY_LENGTHS and not is_valid_2022_key(method, password):
+            removed.append(f"{obj.get('server')}:{obj.get('server_port')}({method})")
+            continue
+        kept.append(entry)
+    if removed:
+        print(f"{label}: 移除 {len(removed)} 条非法 2022-blake3 节点 -> " + "; ".join(removed))
+    else:
+        print(f"{label}: 未发现非法 2022-blake3 节点")
+    return kept
+
+
+def is_unspecified_address(server):
+    """判断是否为 0.0.0.0 / :: 等未指定地址（sslocal 会报 config integrity check failed 并拒绝整份配置）。"""
+    if not isinstance(server, str):
+        return True
+    host = server.strip()
+    if not host:
+        return True
+    try:
+        import ipaddress
+        return ipaddress.ip_address(host).is_unspecified
+    except ValueError:
+        # "0"、"0.0"、":" 之类非标准全零写法同样视为未指定地址
+        return bool(re.fullmatch(r'[0.:]+', host))
+
+
+def diagnose_ss_failure(ss_url):
+    """无法解析时给出具体原因，避免日志里只剩笼统的“无法解析URL”。"""
+    try:
+        text = str(ss_url).strip()
+        if not text.lower().startswith("ss://"):
+            return "不是 ss:// 链接"
+        body = text[5:].strip()
+        if "#" in body:
+            body = body.split("#", 1)[0]
+        if "?" in body:
+            body = body.split("?", 1)[0]
+        body = body.strip()
+        if not body:
+            return "链接内容为空"
+        if "@" in body:
+            _, endpoint = body.rsplit("@", 1)
+            endpoint = endpoint.strip().strip("/")
+            if not endpoint:
+                return "缺少 server:port（@ 后为空）"
+            host = endpoint.rsplit(":", 1)[0].strip("[]")
+            if is_unspecified_address(host):
+                return f"服务器地址 {host or '空'} 为未指定地址（0.0.0.0/::），sslocal 会拒绝加载"
+            return "server/端口/加密方式/密码字段不合法"
+        # 没有 @：尝试 Base64 解码，判断是不是其它协议 JSON 套了 ss:// 前缀
+        decoded = ""
+        try:
+            padded = body + "=" * (-len(body) % 4)
+            decoded = base64.b64decode(padded.encode("ascii"), validate=True).decode("utf-8", "replace").strip()
+        except Exception:
+            decoded = ""
+        if decoded.startswith("{"):
+            return "内容为 vmess/v2ray 等其它协议 JSON，非 Shadowsocks 节点"
+        if decoded:
+            return "Base64 内容缺少 @server:port"
+        return "格式无法识别"
+    except Exception:
+        return "格式无法识别"
 # 单份配置最多保留多少个去重后的节点，避免 sslocal balancer 一次探测几千个死节点
 # 设为 0 表示不限制数量（仍会去重并过滤非法地址）
-MAX_SS2_SERVERS = 400
+MAX_SS2_SERVERS = 5000
 def watchdog():
     global last_loop_time  # 添加这一行，声明使用全局变量
     while True:
@@ -550,11 +720,17 @@ def parse_ss_url(ss_url):
             return None, None
 
         host = host.strip()
+        # 兼容源站把 IP 前段打码的写法（如 ****172.111.36.9），* 不是合法主机字符
+        host = host.strip("*").strip()
         if not host or any(c.isspace() for c in host):
             return None, None
 
         try:
-            host = str(ipaddress.ip_address(host))
+            ip_obj = ipaddress.ip_address(host)
+            # 0.0.0.0 / :: 等未指定地址是无效占位节点，sslocal 会据此拒绝整份配置
+            if ip_obj.is_unspecified:
+                return None, None
+            host = str(ip_obj)
         except ValueError:
             if any(c in host for c in "/?#@[]"):
                 return None, None
@@ -655,6 +831,7 @@ def parse_ss_url(ss_url):
             "2022-blake3-aes-128-gcm",
             "2022-blake3-aes-256-gcm",
             "2022-blake3-chacha20-poly1305",
+            "xchacha20-ietf-poly1305",
         }
 
         return method in supported_methods
@@ -698,7 +875,7 @@ def parse_ss_url(ss_url):
         # 一旦匹配成功，不再对 password 进行 Base64 解码。
         if ":" in auth:
             method, password = auth.split(":", 1)
-            method = method.strip()
+            method = normalize_method(method)
             password = password.strip()
 
             if valid_method(method) and valid_password(password):
@@ -733,7 +910,7 @@ def parse_ss_url(ss_url):
         # 直接保留密码文本，不再对密码单独解码。
         if ":" in decoded:
             method, password = decoded.split(":", 1)
-            method = method.strip()
+            method = normalize_method(method)
             password = password.strip()
 
             if valid_method(method) and valid_password(password):
@@ -948,7 +1125,7 @@ def get_config_informationurl1(timeout=2):
                 except:
                     print('不走代理')
                     webpage = requests.get(url2, headers=headers, timeout=8).text
-            elif 6 < n < 8:
+            elif 6 < n < 18:
                 print('使用AI_all_auto代理88')
                 try:
                     webpage = requests.get(url2, headers=headers, timeout=8, proxies=proxies).text
@@ -967,7 +1144,7 @@ def get_config_informationurl1(timeout=2):
             print('连接1错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n >= 8:
+        if n >= 18:
             # os.system('python SS2_ip2.py')
 
             break
@@ -995,10 +1172,7 @@ def get_config_informationurl1(timeout=2):
         #     method = b64.split(':')[0]
         #     remarks = vpn_config.split('#')[1]
         result = parse_ss_url(vpn_config)
-        if result and not any(
-    method in result['method'].lower()
-    for method in EXCLUDED_METHODS
-):
+        if result and not is_method_excluded(result['method']):
             method = result['method']
             password = result['password']
             server = result['server']
@@ -1037,7 +1211,10 @@ def get_config_informationurl1(timeout=2):
             server = ''
             server_port = ''
             remarks = ''
-            # print(f"无法解析URL: {vpn_config}")
+            if result:
+                print(f"1040跳过（加密方式 {result['method']} 在排除列表中）: {vpn_config}")
+            else:
+                print(f"1040跳过（{diagnose_ss_failure(vpn_config)}）: {vpn_config}")
             # print("-" * 50)
         # print(server, server_port, password, method,remarks)
         congfig_ = '''
@@ -1073,14 +1250,14 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
     res_list = []
     proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
     for i,url22 in enumerate(url2_list):
-        if 'hello-world-1989' in url22 or 'kamaji' in url22 or 'myominn062' in url22:
+        if 'kamaji' in url22 or 'myominn062' in url22:
             res_list+= url22_get_ss_list(headers,url22,url2_source_list[i],day)
         else:
             while True:
-                print(f'使用连接2:{url22}进行更新！')
+                print(f'1080使用连接2:{url22}进行更新！')
                 try:
-                    if n > 2:
-                        print('使用AI_all_auto代理88')
+                    if n > 8:
+                        print('1083使用AI_all_auto代理88')
 
                         try:
                             reg = requests.get(url2_source_list[i], headers=headers, timeout=8, proxies=proxies).text
@@ -1107,17 +1284,17 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
                     print('连接2错误，2秒后重试！')
                     time.sleep(2)
                 # print(n)
-                if n >= 8:
+                if n >= 18:
                     # os.system('python SS1_ip2.py')
                     break
                 n += 1
             # print('reg631',reg)
             soup = BeautifulSoup(reg, 'html.parser').text
-            print('soup1117',soup)
+            # print('soup1117',soup)
             for sss in soup.split():
                 if sss[:3] == 'ss:':
                     res_list.append(sss)
-            print('1121res_list',res_list)
+            # print('1121res_list',res_list)
     res_list = list(dict.fromkeys(res_list))
     with open(fr'{type_}_result.txt', 'w+', encoding='utf-8') as f:
         f.write("")
@@ -1138,10 +1315,7 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
         result = parse_ss_url(vpn_config)
         with open(fr'{type_}_result.txt', 'a+', encoding='utf-8') as f:
             f.write(f"{vpn_config}\n{result}\n--------------------------------------------------\n\n\n")
-        if result and not any(
-    method in result['method'].lower()
-    for method in EXCLUDED_METHODS
-):
+        if result and not is_method_excluded(result['method']):
             method = result['method'].rstrip()
             password = result['password'].rstrip()
             server = result['server'].rstrip()
@@ -1181,7 +1355,10 @@ def get_config_informationurl2(timeout=2,day="[2026-10-22]"):
             server = ''
             server_port = ''
             remarks = ''
-            # print(f"无法解析URL: {vpn_config}")
+            if result:
+                print(f"1184跳过（加密方式 {result['method']} 在排除列表中）: {vpn_config}")
+            else:
+                print(f"1184跳过（{diagnose_ss_failure(vpn_config)}）: {vpn_config}")
             # print("-" * 50)
         # print(server, server_port, password, method,remarks)
         if server != '':
@@ -1224,7 +1401,7 @@ def get_config_informationurl3(timeout=2):
                     reg = requests.get(url3, headers=headers, timeout=8).text
                 except:
                     reg = requests.get(url13, headers=headers, timeout=8).text
-            elif 6 < n <= 8:
+            elif 6 < n <= 18:
                 print('走代理……端口：' + proxy_port)
                 proxies = {"http": "socks5h://127.0.0.1:" + str(proxy_port), "https": "socks5h://127.0.0.1:" + str(proxy_port)}
                 reg = requests.get(url3, headers=headers, timeout=8, proxies=proxies).text
@@ -1241,7 +1418,7 @@ def get_config_informationurl3(timeout=2):
             print('连接3错误，2秒后重试！')
             time.sleep(2)
         # print(n)
-        if n >= 8:
+        if n >= 18:
             # os.system('python SS2_ip2.py')
             break
         n += 1
@@ -1295,10 +1472,7 @@ def get_config_informationurl3(timeout=2):
             vpn_config_list.append(vpn_config)
             result = parse_ss_url(vpn_config)
             # print('result522',result)
-            if result and not any(
-    method in result['method'].lower()
-    for method in EXCLUDED_METHODS
-):
+            if result and not is_method_excluded(result['method']):
                 method = result['method']
                 password = result['password']
                 server = result['server']
@@ -1337,7 +1511,10 @@ def get_config_informationurl3(timeout=2):
                 server = ''
                 server_port = ''
                 remarks = ''
-                # print(f"无法解析URL: {vpn_config}")
+                if result:
+                    print(f"1340跳过（加密方式 {result['method']} 在排除列表中）: {vpn_config}")
+                else:
+                    print(f"1340跳过（{diagnose_ss_failure(vpn_config)}）: {vpn_config}")
                 # print("-" * 50)
             # # ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTo2NzMyYzRiNC0yZTAwLTQyOGQtYWZjZi1jMzRhODM5NGUxMTY@nn.auozzjs.lol:40724#%E5%89%A9%E4%BD%99%E6%B5%81%E9%87%8F%EF%BC%9A63.68%20GB
             # # if 'type: ss' in vpn_config :
@@ -1476,8 +1653,11 @@ def get_config_informationurl(local_port=10802):
 
     # congfig_list = congfig_list1 + congfig_list2 + congfig_list3 + congfig_list_SS2
     congfig_list = congfig_list1
+    congfig_list = dedup_config_entries(congfig_list, f'{type_}最终去重')
+    congfig_list = remove_invalid_2022_entries(congfig_list, f'{type_}非法2022密钥清理')
+    print(f'{type_}去重后最终节点数目为：{len(congfig_list)}')
     if len(congfig_list)!=0:
-        configs = ','.join(list(set(congfig_list)))
+        configs = ','.join(congfig_list)
         # print('configs722',configs)
         config = get_config(configs, local_port)
         return config
@@ -1509,13 +1689,24 @@ def get_config(configs, local_port=10802):
         cleaned = []
         for s in raw_servers:
             server = str(s.get("server", "")).strip()
-            if not server or server in seen:
+            if not server:
+                continue
+            # 0.0.0.0 / :: 等未指定地址会被 sslocal 拒绝（config integrity check failed）
+            if is_unspecified_address(server):
                 continue
             # 纯数字点分地址按 IPv4 校验，每段必须在 0-255；域名保持原样
             if re.fullmatch(r'\d+(?:\.\d+){3}', server):
                 if any(int(part) > 255 for part in server.split('.')):
                     continue
-            seen.add(server)
+            # 2022-blake3 密钥长度非法会让 sslocal 加载整份配置失败，提前剔除
+            method = str(s.get("method", ""))
+            password = str(s.get("password", ""))
+            if method.strip().lower() in SHADOWSOCKS_2022_KEY_LENGTHS and not is_valid_2022_key(method, password):
+                continue
+            key = (server.lower(), str(s.get("server_port", "")).strip(), method.strip().lower(), password.strip())
+            if key in seen:
+                continue
+            seen.add(key)
             cleaned.append(s)
         removed = len(raw_servers) - len(cleaned)
         if MAX_SS2_SERVERS > 0 and len(cleaned) > MAX_SS2_SERVERS:
@@ -1628,7 +1819,9 @@ def main_proxy(local_port=10802):
                     # congfig_list = congfig_list1 + congfig_list2 + congfig_list3 + congfig_list_SS2
                     congfig_list = congfig_list2
                     if len(congfig_list) != 0:
-                        configs = ','.join(list(set(congfig_list)))
+                        congfig_list = dedup_config_entries(congfig_list, f'{type_}动态更新去重')
+                        congfig_list = remove_invalid_2022_entries(congfig_list, f'{type_}动态更新非法2022密钥清理')
+                        configs = ','.join(congfig_list)
                         # print('configs722',configs)
                         config = get_config(configs, local_port)
                 if config:
