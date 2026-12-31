@@ -460,11 +460,11 @@ def get_config_informationurl1(local_port=10999):
                             reg = requests.get(url1, headers=headers, timeout=8, proxies=proxies).text
 
                     else:
-                        print('不使用代理')
+                        print('463不使用代理')
                         try:
                             reg = requests.get(url1, headers=headers, timeout=8).text
                         except:
-                            traceback.print_exc()
+                            # traceback.print_exc()
                             reg = requests.get(url11_source_list[i], headers=headers, timeout=8).text
                             # if 'abshare3.github.io' in url1:
                             #     reg = requests.get('https://github.com/abshare3/abshare3.github.io', headers=headers, timeout=8).text
@@ -574,14 +574,14 @@ def get_config_informationurl2(local_port=10999):
         else:
             n = 0
             while True:
-                print(f'使用连接2:{url2}进行更新！')
+                print(f'577使用连接2:{url2}进行更新！')
                 try:
                     # html = http.request('GET', url2, timeout=29, headers=headers)
                     # link_url1_successful = '连接2成功！'
                     # print(link_url1_successful)
                     # break
-                    if n > 2:
-                        print('使用AI_all_auto代理88')
+                    if n > 8:
+                        print('584使用AI_all_auto代理88')
                         proxies = {"http": "socks5h://127.0.0.1:" + str(88), "https": "socks5h://127.0.0.1:" + str(88)}
                         try:
                             reg = requests.get(url22_source_list[i], headers=headers, timeout=8, proxies=proxies).text
@@ -599,6 +599,7 @@ def get_config_informationurl2(local_port=10999):
                         print('711不使用代理')
                         try:
                             reg = requests.get(url2, headers=headers, timeout=8).text
+                            print('602reg',reg)
                         except:
                             traceback.print_exc()
                             reg = requests.get(url22_source_list[i], headers=headers, timeout=8).text
@@ -2408,7 +2409,7 @@ def main_proxy_log():
 if __name__ == "__main__":
     # main_proxy()
 
-    main_proxy_log()
+    # main_proxy_log()
     # get_config_informationurl1(10999)
-    # get_config_informationurl2(10999)
+    get_config_informationurl2(10999)
 
