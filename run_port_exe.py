@@ -789,6 +789,8 @@ def run_exe(local_port, run_type, cmd, object_name_output_log, type_, exe_name, 
         while True:
 
             loop_count += 1
+            # 每轮重置最后一行输出；若本进程启动后没有任何输出，line 也不会未定义
+            line = ''
 
             # ========== 新增：心跳超时检测 ==========
             if time.time() - last_heartbeat > HEARTBEAT_TIMEOUT:
