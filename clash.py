@@ -14,6 +14,8 @@ from DrissionPage._pages.chromium_page import ChromiumPage
 from bs4 import BeautifulSoup
 import win32api, time, urllib3,os
 import requests
+import mirror_fallback
+mirror_fallback.patch_requests()  # 镜像触发 Error 1027 限流时自动回退原始源地址
 from tqdm import tqdm
 # from numpy import *
 import logging
