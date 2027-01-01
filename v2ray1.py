@@ -12,6 +12,8 @@ from DrissionPage._pages.chromium_page import ChromiumPage
 from bs4 import BeautifulSoup
 import win32api, time, urllib3,os
 import requests
+import mirror_fallback
+mirror_fallback.patch_requests()  # 镜像触发 Error 1027 限流时自动回退原始源地址
 from tqdm import tqdm
 # from numpy import *
 import logging
@@ -1902,12 +1904,18 @@ def detect_config_core(config_path):
 
 
 def kill_all_proxy_cores():
-    """停止本程序可能启动的两个核心，避免旧核心占用测速端口。"""
-    for name in (f"{type_}.exe", SING_BOX_EXE_NAME):
+    """仅停止本脚本启动的核心（按配置名匹配），避免误杀 v2ray2.py 等共用的 sing-box.exe。"""
+    marker = f"{type_}_configs_port".lower()
+    targets = (f"{type_}.exe".lower(), SING_BOX_EXE_NAME.lower())
+    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
         try:
-            kill_exe(name)
-        except Exception:
-            traceback.print_exc()
+            if (proc.info.get('name') or '').lower() not in targets:
+                continue
+            cmdline = ' '.join(proc.info.get('cmdline') or []).lower()
+            if marker in cmdline:
+                proc.kill()
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
 
 
 
