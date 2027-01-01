@@ -9,6 +9,8 @@ import win32con
 from bs4 import BeautifulSoup
 import win32api, os, time
 import requests
+import mirror_fallback
+mirror_fallback.patch_requests()  # 镜像触发 Error 1027 限流时自动回退原始源地址
 import psutil
 import traceback
 from tqdm import tqdm
