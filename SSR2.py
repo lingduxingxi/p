@@ -20,6 +20,8 @@ import traceback
 import win32api
 import psutil
 import requests
+import mirror_fallback
+mirror_fallback.patch_requests()  # 镜像触发 Error 1027 限流时自动回退原始源地址
 from tqdm import tqdm
 import logging
 import cmd_on_color
